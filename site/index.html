@@ -54,7 +54,7 @@ a{color:inherit;text-decoration:none}
 .nav{position:fixed;inset:0 0 auto 0;z-index:50;transition:background-color .35s var(--ease),border-color .35s var(--ease);border-bottom:1px solid transparent}
 .nav.solid{background:rgba(9,10,15,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--line)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
-.brand{display:flex;align-items:center;gap:11px;font-family:var(--display);font-weight:800;font-size:19px;letter-spacing:-.03em}
+.brand{display:flex;align-items:center;gap:11px;min-height:44px;font-family:var(--display);font-weight:800;font-size:19px;letter-spacing:-.03em}
 .brand img{width:30px;height:auto}
 .nav ul{display:flex;gap:34px;list-style:none;font-size:14px;color:var(--ink-2)}
 .nav ul a{position:relative;transition:color .2s}
@@ -73,6 +73,8 @@ a{color:inherit;text-decoration:none}
 .hero h1 .line span{display:block}
 .hero h1 .muted{color:var(--gold)}
 .mbr{display:none}
+.hero .copy{container-type:inline-size;min-width:0}
+@media (min-width:561px){@supports (font-size:1cqi){.hero h1{font-size:min(92px,10.9cqi)}}}
 .hero p.lede{max-width:30rem;color:var(--ink-2);font-size:17px}
 .hero .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
 .hero .note{margin-top:22px;font-size:13px;color:var(--ink-3)}
@@ -153,8 +155,10 @@ a{color:inherit;text-decoration:none}
 /* ---------- Footer ---------- */
 footer{border-top:1px solid var(--line);padding:40px 0 calc(40px + env(safe-area-inset-bottom))}
 footer .wrap{display:grid;grid-template-columns:auto 1fr auto;gap:32px;align-items:start}
-footer nav{display:flex;gap:28px;justify-content:center;font-size:14px;color:var(--ink-2)}
+footer nav{display:flex;flex-wrap:wrap;column-gap:28px;row-gap:0;justify-content:center;font-size:14px;color:var(--ink-2)}
+footer nav a{display:inline-flex;align-items:center;min-height:44px}
 footer nav a:hover{color:var(--ink)}
+footer .brand{justify-self:start}
 footer small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.6;max-width:30rem;text-align:right}
 
 /* ---------- Reveal ---------- */
@@ -166,6 +170,20 @@ footer small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.6;m
 .hero.go h1 .line span{transform:none;transition:transform 1.05s var(--ease)}
 
 /* ---------- Tablet & phone ---------- */
+/* Kısa dizüstü ekranlarda hero tek ekrana sığar, düğmeler kesilmez */
+@media (min-width:1025px) and (max-height:799px){
+  .hero .wrap{padding-top:84px;padding-bottom:36px}
+  .hero h1{margin:14px 0 18px}
+  @supports (font-size:1cqi){.hero h1{font-size:min(92px,10.9cqi,10.2vh)}}
+  .hero .ctas{margin-top:24px}
+  .hero .note{margin-top:16px}
+  .hero .device{width:min(300px,calc((100vh - 140px) * .462))}
+}
+/* Uzun masaüstü ekranlarda hero içeriği dikeyde ortalanır, üstte boşluk kalmaz */
+@media (min-width:1025px) and (min-height:800px){
+  .hero{align-items:center}
+  .hero .wrap{align-items:center;padding-top:96px;padding-bottom:64px}
+}
 @media (max-width:1024px){
   .nav ul{display:none}
   .hero .wrap{grid-template-columns:1fr;gap:56px}
@@ -208,6 +226,10 @@ footer small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.6;m
   .grid4 article:first-child{border-top:0}
   .final .ctas .btn{width:100%;justify-content:space-between}
 }
+@media (min-width:700px) and (max-width:1024px){
+  .dive .holder{height:min(66dvh,720px)}
+  .dive .caption{min-height:150px}
+}
 @media (max-height:700px) and (min-width:1025px){
   .dive .holder{height:82vh}
 }
@@ -240,7 +262,7 @@ footer small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.6;m
       src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_005636_b3cfb8b5-d8a7-4627-b543-4194e24ab5b7.mp4"></video>
     <div class="shade"></div>
     <div class="wrap">
-      <div>
+      <div class="copy">
         <p class="label enter"><span class="dot"></span>Film ve dizi günlüğü</p>
         <h1 id="hero-title">
           <span class="line"><span>Her bölüm,<br class="mbr" /> her film</span></span>

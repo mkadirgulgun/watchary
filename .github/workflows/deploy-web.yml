@@ -41,10 +41,10 @@ jobs:
       - name: Tanıtım sitesini ekle
         run: cp -r site/. dist/
 
-      # Tek sayfalık uygulama: bilinmeyen adresler (örn. /depo/app/media/tv/1) de uygulamayı açsın.
+      # Bilinmeyen adresler: /depo/app/... uygulamayı açar (yenilemede de), diğerleri tanıtım sitesine döner.
       - name: Sayfa yenilemeleri için yedek sayfa ekle
         run: |
-          cp dist/app/index.html dist/404.html
+          node scripts/build-404.mjs
           touch dist/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

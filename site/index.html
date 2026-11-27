@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Watchary — Film ve dizi günlüğün</title>
+<meta name="description" content="Watchary; izlediğin dizileri bölüm bölüm, filmleri tarih tarih kaydeder. Sıradaki bölümü hatırlatır, puanlarını ve hislerini saklar, arkadaşlarının ne izlediğini gösterir." />
+<meta name="theme-color" content="#090A0F" />
+<meta property="og:title" content="Watchary — Film ve dizi günlüğün" />
+<meta property="og:description" content="Her bölüm, her film, tek bir günlükte." />
+<meta property="og:image" content="og.png" />
+<link rel="icon" type="image/png" href="favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+html,body{background:#090A0F}
+:root{
+  --bg:#090A0F;
+  --surface:#111219;
+  --line:rgba(243,241,234,.1);
+  --ink:#F3F1EA;
+  --ink-2:rgba(243,241,234,.72);
+  --ink-3:rgba(243,241,234,.48);
+  --amber:#F59E0B;
+  --gold:#FFC174;
+  --display:"Plus Jakarta Sans",system-ui,sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --gutter:clamp(20px,5vw,64px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{overflow-x:clip;scroll-behavior:smooth}
+body{color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+::selection{background:rgba(245,158,11,.3);color:#fff}
+img,video{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:6px}
+.wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 var(--gutter)}
+.label{font-family:var(--display);font-size:11.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3)}
+.label .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--amber);margin-right:10px;vertical-align:2px}
+
+/* ---------- Buttons ---------- */
+.btn{display:inline-flex;align-items:center;gap:12px;height:52px;padding:0 10px 0 26px;border-radius:999px;font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:-.01em;transition:transform .25s var(--ease),background-color .25s var(--ease)}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--amber);color:#0b0b0f}
+.btn-primary:hover{background:var(--gold)}
+.btn-primary .arrow{width:34px;height:34px;border-radius:50%;background:#0b0b0f;color:var(--gold);display:grid;place-items:center;transition:transform .3s var(--ease)}
+.btn-primary:hover .arrow{transform:translateX(2px) rotate(-45deg)}
+.btn-ghost{padding:0 24px;color:var(--ink);border:1px solid var(--line)}
+.btn-ghost:hover{border-color:rgba(243,241,234,.3)}
+
+/* ---------- Nav ---------- */
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;transition:background-color .35s var(--ease),border-color .35s var(--ease);border-bottom:1px solid transparent}
+.nav.solid{background:rgba(9,10,15,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
+.brand{display:flex;align-items:center;gap:11px;font-family:var(--display);font-weight:800;font-size:19px;letter-spacing:-.03em}
+.brand img{width:30px;height:auto}
+.nav ul{display:flex;gap:34px;list-style:none;font-size:14px;color:var(--ink-2)}
+.nav ul a{position:relative;transition:color .2s}
+.nav ul a:hover{color:var(--ink)}
+.nav .btn{height:42px;font-size:14px;padding:0 6px 0 20px}
+.nav .btn .arrow{width:30px;height:30px}
+
+/* ---------- Hero ---------- */
+.hero{position:relative;min-height:100vh;min-height:100dvh;display:flex;align-items:flex-end;overflow:hidden}
+.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:0;transition:opacity .9s var(--ease)}
+.hero video.on{opacity:.9}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,10,15,.55) 0%,rgba(9,10,15,0) 26%,rgba(9,10,15,0) 48%,rgba(9,10,15,.82) 78%,var(--bg) 100%),linear-gradient(90deg,rgba(9,10,15,.6) 0%,rgba(9,10,15,0) 55%)}
+.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:48px;align-items:end;padding-top:120px;padding-bottom:clamp(48px,8vh,96px)}
+.hero h1{font-family:var(--display);font-weight:600;font-size:clamp(46px,5.5vw,92px);line-height:.95;letter-spacing:-.045em;margin:22px 0 26px}
+.hero h1 .line{display:block;overflow:hidden;padding-bottom:.06em;white-space:nowrap}
+.hero h1 .line span{display:block}
+.hero h1 .muted{color:var(--gold)}
+.mbr{display:none}
+.hero p.lede{max-width:30rem;color:var(--ink-2);font-size:17px}
+.hero .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+.hero .note{margin-top:22px;font-size:13px;color:var(--ink-3)}
+.hero .note b{color:var(--ink-2);font-weight:500}
+.hero .device{justify-self:end;width:min(300px,100%)}
+
+/* ---------- Phone ---------- */
+.phone{position:relative;width:100%;aspect-ratio:390/844;border-radius:44px;background:#000;padding:9px;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 40px 80px rgba(0,0,0,.55)}
+.phone::before{content:"";position:absolute;inset:0;border-radius:44px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);pointer-events:none;z-index:3}
+.phone .screen{position:relative;width:100%;height:100%;border-radius:36px;overflow:hidden;background:#0c0d12}
+.phone .screen img{position:absolute;left:0;right:0;bottom:0;top:30px;width:100%;height:calc(100% - 30px);object-fit:cover;object-position:top}
+.phone .island{position:absolute;top:14px;left:50%;width:28%;height:20px;border-radius:999px;background:#000;transform:translateX(-50%);z-index:4}
+
+/* ---------- Dive (signature) ---------- */
+.dive{position:relative;height:560vh}
+.dive .stage{position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,80px);padding:0 var(--gutter)}
+.dive .caption{width:min(360px,100%);justify-self:end;position:relative;min-height:240px}
+.dive .cap{position:absolute;inset:0;opacity:0;transform:translateY(18px);transition:opacity .5s var(--ease),transform .5s var(--ease);pointer-events:none}
+.dive .cap.on{opacity:1;transform:none;pointer-events:auto}
+.dive .cap .idx{font-family:var(--display);font-size:13px;font-weight:600;letter-spacing:.18em;color:var(--gold)}
+.dive .cap h3{font-family:var(--display);font-weight:600;font-size:clamp(30px,3.2vw,46px);line-height:1;letter-spacing:-.035em;margin:16px 0 16px}
+.dive .cap p{color:var(--ink-2);font-size:16px}
+.dive .holder{height:min(78vh,760px);aspect-ratio:390/844;will-change:transform}
+.dive .holder .phone{height:100%;width:auto}
+.dive .screen img{opacity:0;transform:scale(1.04);transition:opacity .55s var(--ease),transform .9s var(--ease)}
+.dive .screen img.on{opacity:1;transform:none}
+.dive .steps{list-style:none;justify-self:start;display:flex;flex-direction:column;gap:6px}
+.dive .steps li{display:flex;align-items:center;gap:14px;font-family:var(--display);font-size:14px;font-weight:600;color:var(--ink-3);padding:8px 0;transition:color .3s}
+.dive .steps li .bar{width:28px;height:1.5px;background:var(--line);position:relative;overflow:hidden;transition:width .4s var(--ease)}
+.dive .steps li .bar i{position:absolute;inset:0;background:var(--amber);transform-origin:left;transform:scaleX(0)}
+.dive .steps li.on{color:var(--ink)}
+.dive .steps li.on .bar{width:56px}
+.dive .steps .steps-label{color:var(--ink-3);font-size:11.5px;padding:0 0 14px;letter-spacing:.22em}
+
+/* ---------- Manifesto ---------- */
+.manifesto{padding:clamp(120px,18vh,200px) 0}
+.manifesto p{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.6vw,68px);line-height:1.06;letter-spacing:-.04em;max-width:16em}
+.manifesto .w{color:rgba(243,241,234,.16);transition:color .35s linear}
+.manifesto .w.lit{color:var(--ink)}
+.manifesto .w.lit.gold{color:var(--gold)}
+
+/* ---------- Feature rows ---------- */
+.feature{padding:clamp(72px,12vh,140px) 0;border-top:1px solid var(--line)}
+.feature .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(40px,8vw,120px);align-items:center}
+.feature.flip .copy{order:2}
+.feature h2{font-family:var(--display);font-weight:600;font-size:clamp(34px,4.4vw,62px);line-height:1;letter-spacing:-.04em;margin:18px 0 22px}
+.feature h2 em{font-style:normal;color:var(--ink-3)}
+.feature .copy p{color:var(--ink-2);max-width:28rem}
+.feature .points{list-style:none;margin-top:30px;border-top:1px solid var(--line)}
+.feature .points li{display:flex;gap:16px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line);color:var(--ink-2);font-size:15px}
+.feature .points li span{font-family:var(--display);font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--ink-3);min-width:26px}
+.feature .media{display:flex;justify-content:center}
+.feature .media .phone{width:min(320px,80vw)}
+.crop{width:min(360px,84vw);aspect-ratio:390/560;border-radius:30px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 40px 80px rgba(0,0,0,.5);background:#0c0d12}
+.crop img{width:100%;height:100%;object-fit:cover;object-position:50% 84%}
+
+/* ---------- Social grid ---------- */
+.social{padding:clamp(80px,13vh,150px) 0;border-top:1px solid var(--line)}
+.social .head{display:flex;justify-content:space-between;align-items:end;gap:40px;flex-wrap:wrap}
+.social h2{font-family:var(--display);font-weight:600;font-size:clamp(34px,4.4vw,62px);line-height:1;letter-spacing:-.04em;margin-top:18px;max-width:12em}
+.social .head p{color:var(--ink-2);max-width:26rem}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:clamp(40px,7vh,72px);border-top:1px solid var(--line)}
+.grid4 article{padding:28px 28px 8px 0;border-right:1px solid var(--line)}
+.grid4 article + article{padding-left:28px}
+.grid4 article:last-child{border-right:0}
+.grid4 svg{width:22px;height:22px;color:var(--gold)}
+.grid4 h3{font-family:var(--display);font-weight:600;font-size:19px;letter-spacing:-.02em;margin:22px 0 8px}
+.grid4 p{color:var(--ink-3);font-size:14.5px}
+
+/* ---------- Final CTA ---------- */
+.final{position:relative;padding:clamp(120px,20vh,220px) 0 clamp(80px,12vh,120px);text-align:center;overflow:hidden;border-top:1px solid var(--line)}
+.final .mark{width:64px;margin:0 auto 34px}
+.final h2{font-family:var(--display);font-weight:600;font-size:clamp(52px,10vw,150px);line-height:.9;letter-spacing:-.055em}
+.final h2 span{color:var(--gold)}
+.final p{color:var(--ink-2);margin:26px auto 40px;max-width:30rem}
+.final .ctas{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+
+/* ---------- Footer ---------- */
+footer{border-top:1px solid var(--line);padding:40px 0 calc(40px + env(safe-area-inset-bottom))}
+footer .wrap{display:grid;grid-template-columns:auto 1fr auto;gap:32px;align-items:start}
+footer nav{display:flex;gap:28px;justify-content:center;font-size:14px;color:var(--ink-2)}
+footer nav a:hover{color:var(--ink)}
+footer small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.6;max-width:30rem;text-align:right}
+
+/* ---------- Reveal ---------- */
+.js .rv{opacity:0;transform:translateY(28px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.js .rv.in{opacity:1;transform:none}
+.js .hero .enter{opacity:0;transform:translateY(24px)}
+.js .hero h1 .line span{transform:translateY(105%)}
+.hero.go .enter{opacity:1;transform:none;transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.hero.go h1 .line span{transform:none;transition:transform 1.05s var(--ease)}
+
+/* ---------- Tablet & phone ---------- */
+@media (max-width:1024px){
+  .nav ul{display:none}
+  .hero .wrap{grid-template-columns:1fr;gap:56px}
+  .hero h1{font-size:clamp(50px,8.4vw,80px)}
+  .hero .device{justify-self:center;width:min(260px,64vw)}
+  .dive .stage{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;justify-items:center;align-items:center;gap:0;padding:calc(76px + 2vh) 20px calc(18px + env(safe-area-inset-bottom))}
+  .dive .steps .steps-label{display:none}
+  .dive .steps{grid-row:1;flex-direction:row;justify-self:center;gap:8px}
+  .dive .steps li{padding:0;font-size:0;gap:0}
+  .dive .steps li .bar{width:22px;height:3px;border-radius:2px}
+  .dive .steps li.on .bar{width:40px}
+  .dive .holder{grid-row:2;height:min(56dvh,560px)}
+  .dive .caption{grid-row:3;justify-self:center;text-align:center;max-width:420px;width:100%;min-height:168px;margin-top:20px}
+  .dive .cap .idx{font-size:11.5px}
+  .dive .cap h3{font-size:26px;margin:8px 0 8px}
+  .dive .cap p{font-size:14.5px}
+  .feature .wrap{grid-template-columns:1fr;gap:48px}
+  .feature.flip .copy{order:0}
+  .grid4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid4 article:nth-child(2){border-right:0}
+  .grid4 article:nth-child(3){padding-left:0}
+  .grid4 article:nth-child(n+3){border-top:1px solid var(--line)}
+  footer .wrap{grid-template-columns:1fr;text-align:left}
+  footer nav{justify-content:flex-start}
+  footer small{text-align:left}
+}
+@media (max-width:560px){
+  .nav .btn{display:none}
+  .hero .wrap{padding-top:104px}
+  .hero h1{font-size:clamp(40px,11.6vw,54px);margin:18px 0 20px}
+  .hero h1 .line{white-space:normal}
+  .mbr{display:inline}
+  .hero p.lede{font-size:15.5px}
+  .hero .ctas .btn{flex:1 1 100%;justify-content:space-between}
+  .hero .ctas .btn-ghost{justify-content:center}
+  .hero .device{display:none}
+  .manifesto p{font-size:clamp(28px,8.6vw,40px)}
+  .grid4{grid-template-columns:1fr}
+  .grid4 article,.grid4 article + article{padding:24px 0 10px;border-right:0;border-top:1px solid var(--line)}
+  .grid4 article:first-child{border-top:0}
+  .final .ctas .btn{width:100%;justify-content:space-between}
+}
+@media (max-height:700px) and (min-width:1025px){
+  .dive .holder{height:82vh}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+  .js .rv,.js .hero .enter{opacity:1;transform:none}
+  .js .hero h1 .line span{transform:none}
+}
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add('js')</script>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Watchary ana sayfa"><img src="logo.png" alt="" width="30" height="26" />Watchary</a>
+    <ul>
+      <li><a href="#nasil">Nasıl çalışır</a></li>
+      <li><a href="#spoiler">Spoiler kalkanı</a></li>
+      <li><a href="#sosyal">Sosyal</a></li>
+    </ul>
+    <a class="btn btn-primary" href="app/">Uygulamayı aç <span class="arrow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+  </div>
+</header>
+
+<main id="top">
+  <!-- 1. Hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <video id="heroVideo" muted playsinline loop preload="metadata" aria-hidden="true"
+      src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_005636_b3cfb8b5-d8a7-4627-b543-4194e24ab5b7.mp4"></video>
+    <div class="shade"></div>
+    <div class="wrap">
+      <div>
+        <p class="label enter"><span class="dot"></span>Film ve dizi günlüğü</p>
+        <h1 id="hero-title">
+          <span class="line"><span>Her bölüm,<br class="mbr" /> her film</span></span>
+          <span class="line"><span class="muted">tek bir günlükte.</span></span>
+        </h1>
+        <p class="lede enter">Watchary, izlediğin dizileri bölüm bölüm, filmleri tarih tarih kaydeder. Sıradaki bölümü önüne getirir, puanlarını ve hislerini saklar.</p>
+        <div class="ctas enter">
+          <a class="btn btn-primary" href="app/">Uygulamayı aç <span class="arrow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+          <a class="btn btn-ghost" href="#nasil">Nasıl çalışır</a>
+        </div>
+        <p class="note enter"><b>Ücretsiz.</b> Tarayıcıda hemen açılır, hesap isteğe bağlı.</p>
+      </div>
+      <div class="device enter" aria-hidden="true">
+        <div class="phone"><span class="island"></span><div class="screen"><img src="shots/discover.jpg" alt="" width="780" height="1688" /></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Dive: the signature -->
+  <section class="dive" id="nasil" aria-label="Uygulama turu">
+    <div class="stage">
+      <div class="caption" aria-live="polite">
+        <div class="cap on"><p class="idx">01 / 05</p><h3>Keşfet</h3><p>Trendler, yeni çıkanlar ve en iyiler tek akışta. Beğendiğini tek dokunuşla izleme listene ekle.</p></div>
+        <div class="cap"><p class="idx">02 / 05</p><h3>Bölüm paneli</h3><p>Her bölümü ayrı ayrı işaretle ve puanla. Sana nasıl hissettirdiğini seç, o bölümün oyuncularını gör.</p></div>
+        <div class="cap"><p class="idx">03 / 05</p><h3>Sıradaki</h3><p>Nerede kaldığını hatırlamana gerek yok. Takip ettiğin her dizinin sıradaki bölümü hazır bekler.</p></div>
+        <div class="cap"><p class="idx">04 / 05</p><h3>Bölüm Radarı</h3><p>Yeni bölümlerin ve vizyona girecek filmlerin tarihleri bir takvimde. İstersen hatırlatıcı kur.</p></div>
+        <div class="cap"><p class="idx">05 / 05</p><h3>Profilin</h3><p>Kaç film, kaç bölüm, kaç saat. İzleme geçmişin kendi istatistiklerine ve tür zevkine dönüşür.</p></div>
+      </div>
+      <div class="holder" id="holder">
+        <div class="phone"><span class="island"></span><div class="screen" id="diveScreen">
+          <img class="on" src="shots/discover.jpg" alt="Watchary Keşfet ekranı" width="780" height="1688" />
+          <img src="shots/episode.jpg" alt="Bölüm paneli: puan ve his seçimi" width="780" height="1688" loading="lazy" />
+          <img src="shots/up-next.jpg" alt="Sıradaki bölümler ekranı" width="780" height="1688" loading="lazy" />
+          <img src="shots/calendar.jpg" alt="Bölüm Radarı takvim ekranı" width="780" height="1688" loading="lazy" />
+          <img src="shots/profile.jpg" alt="Profil ve izleme istatistikleri" width="780" height="1688" loading="lazy" />
+        </div></div>
+      </div>
+      <ol class="steps" id="steps" aria-label="İçeriden bir tur">
+        <li class="steps-label label" aria-hidden="true"><span class="dot"></span>İçeriden bir tur</li>
+        <li class="on"><span class="bar"><i></i></span>Keşfet</li>
+        <li><span class="bar"><i></i></span>Bölüm paneli</li>
+        <li><span class="bar"><i></i></span>Sıradaki</li>
+        <li><span class="bar"><i></i></span>Bölüm Radarı</li>
+        <li><span class="bar"><i></i></span>Profilin</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 3. Manifesto -->
+  <section class="manifesto" aria-label="Neden Watchary">
+    <div class="wrap">
+      <p id="manifesto" data-gold="hatırlıyor.">Bir dizi biter, bir film unutulur. Ama ne izlediğin, neyi sevdiğin, hangi bölümde nefesinin kesildiği önemli. Watchary hepsini hatırlıyor.</p>
+    </div>
+  </section>
+
+  <!-- 4. Spoiler shield -->
+  <section class="feature" id="spoiler">
+    <div class="wrap">
+      <div class="copy rv">
+        <p class="label"><span class="dot"></span>Spoiler kalkanı</p>
+        <h2>Yorumları oku. <em>Sürprizi bozma.</em></h2>
+        <p>İzlemediğin bir bölümün yorumlarına girerken Watchary seni önce uyarır. Spoiler işaretli yazılar, sen dokunana kadar bulanık kalır.</p>
+        <ul class="points">
+          <li><span>01</span>“Bölümü izledim” dediğinde bölüm işaretlenir, yorumlar açılır.</li>
+          <li><span>02</span>“Yine de göster” ile izlemeden de okuyabilirsin.</li>
+          <li><span>03</span>Yazarken kendi yorumunu spoiler olarak işaretle.</li>
+        </ul>
+      </div>
+      <div class="media rv">
+        <div class="crop"><img src="shots/reviews.jpg" alt="Spoiler içeren yorumun bulanık gösterildiği inceleme bölümü" width="780" height="1688" loading="lazy" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Feel the episode -->
+  <section class="feature flip">
+    <div class="wrap">
+      <div class="copy rv">
+        <p class="label"><span class="dot"></span>Bölüm günlüğü</p>
+        <h2>Bölümü sadece izleme. <em>Hisset.</em></h2>
+        <p>Her bölüme ayrı puan ver, sekiz tepkiden en fazla üçünü seç ve o bölümde en çok kimi sevdiğini işaretle. Profilin bunlardan en sevdiğin oyuncuları çıkarır.</p>
+        <ul class="points">
+          <li><span>01</span>Bölüm bölüm puan ve tepki</li>
+          <li><span>02</span>Bölümün oyuncuları, tek dokunuşla oyuncu sayfası</li>
+          <li><span>03</span>Sola kaydır, sonraki bölüme geç</li>
+        </ul>
+      </div>
+      <div class="media rv">
+        <div class="phone" style="width:min(320px,78vw)"><span class="island"></span><div class="screen"><img src="shots/episode-react.jpg" alt="Bölüm paneli: tepkiler, oyuncu seçimi ve yorumlar" width="780" height="1688" loading="lazy" /></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Social -->
+  <section class="social" id="sosyal">
+    <div class="wrap">
+      <div class="head rv">
+        <div>
+          <p class="label"><span class="dot"></span>Birlikte izle</p>
+          <h2>Arkadaşların ne izliyor?</h2>
+        </div>
+        <p>Bir hesap açtığında günlüğün bulutta yedeklenir ve sosyal taraf açılır. Hesap açmadan da her şeyi cihazında kullanabilirsin.</p>
+      </div>
+      <div class="grid4">
+        <article class="rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M19 8v6M16 11h6"/></svg>
+          <h3>Takip et</h3>
+          <p>Kullanıcı adıyla arkadaşlarını bul, profillerini ve incelemelerini gör.</p>
+        </article>
+        <article class="rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <h3>Akış</h3>
+          <p>Takip ettiklerinin izledikleri, puanları ve incelemeleri tek akışta.</p>
+        </article>
+        <article class="rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+          <h3>Beğen ve yorumla</h3>
+          <p>İncelemeleri beğen, altına yorum yaz, sohbeti başlat.</p>
+        </article>
+        <article class="rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          <h3>Bildirimler</h3>
+          <p>Seni takip eden, incelemeni beğenen ya da yorum yazan olduğunda haberin olur.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Final CTA -->
+  <section class="final" aria-labelledby="final-title">
+    <div class="wrap rv">
+      <img class="mark" src="logo.png" alt="" width="64" height="56" />
+      <h2 id="final-title">Perde <span>açık.</span></h2>
+      <p>Watchary şimdi tarayıcıda çalışıyor. Letterboxd geçmişini içe aktarabilir ya da sıfırdan başlayabilirsin.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="app/">Uygulamayı aç <span class="arrow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="logo.png" alt="" width="30" height="26" />Watchary</a>
+    <nav aria-label="Alt bağlantılar">
+      <a href="#nasil">Nasıl çalışır</a>
+      <a href="#spoiler">Spoiler kalkanı</a>
+      <a href="#sosyal">Sosyal</a>
+      <a href="app/">Uygulama</a>
+    </nav>
+    <small>© 2026 Watchary. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır. Film ve dizi verileri ve görselleri TMDB'ye aittir.</small>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Hero: video fades in once it can play; entrance runs after fonts.
+  const vid = document.getElementById('heroVideo');
+  const showVid = () => vid.classList.add('on');
+  vid.addEventListener('loadeddata', showVid, { once: true });
+  if (!RM) vid.play().catch(() => {});
+  const hero = document.querySelector('.hero');
+  const go = () => {
+    if (hero.classList.contains('go')) return;
+    hero.classList.add('go');
+    const items = hero.querySelectorAll('.enter');
+    items.forEach((el, i) => (el.style.transitionDelay = (RM ? 0 : 0.35 + i * 0.12) + 's'));
+    hero.querySelectorAll('h1 .line span').forEach((el, i) => (el.style.transitionDelay = (RM ? 0 : 0.1 + i * 0.12) + 's'));
+  };
+  Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(() => requestAnimationFrame(go));
+  setTimeout(go, 2500);
+
+  // Nav turns solid after the hero.
+  const nav = document.getElementById('nav');
+  const onNav = () => nav.classList.toggle('solid', scrollY > innerHeight * 0.6);
+
+  // Reveal on scroll, once.
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const sibs = [...e.target.parentElement.children].filter((n) => n.classList.contains('rv'));
+      e.target.style.transitionDelay = RM ? '0s' : Math.max(0, sibs.indexOf(e.target)) * 0.1 + 's';
+      e.target.classList.add('in');
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.18 });
+  document.querySelectorAll('.rv').forEach((el) => io.observe(el));
+
+  // Manifesto: words fill from grey to white as the paragraph passes.
+  const man = document.getElementById('manifesto');
+  const gold = man.dataset.gold;
+  man.innerHTML = man.textContent.trim().split(/\s+/).map((w) => `<span class="w${w === gold ? ' gold' : ''}">${w}</span>`).join(' ');
+  const words = [...man.querySelectorAll('.w')];
+
+  // Dive: a pinned stage. Scroll scales the phone up, then steps through five real screens.
+  const dive = document.querySelector('.dive');
+  const holder = document.getElementById('holder');
+  const imgs = [...document.querySelectorAll('#diveScreen img')];
+  const caps = [...document.querySelectorAll('.dive .cap')];
+  const steps = [...document.querySelectorAll('#steps li:not(.steps-label)')];
+  const bars = steps.map((li) => li.querySelector('.bar i'));
+  const N = imgs.length;
+  let current = 0, target = 0, eased = 0, lastIdx = 0, raf = 0;
+
+  const setIdx = (i) => {
+    if (i === lastIdx) return;
+    imgs[lastIdx].classList.remove('on'); caps[lastIdx].classList.remove('on'); steps[lastIdx].classList.remove('on');
+    imgs[i].classList.add('on'); caps[i].classList.add('on'); steps[i].classList.add('on');
+    lastIdx = i;
+  };
+
+  const measure = () => {
+    const r = dive.getBoundingClientRect();
+    const total = dive.offsetHeight - innerHeight;
+    target = Math.min(1, Math.max(0, -r.top / total));
+    // manifesto progress
+    const m = man.getBoundingClientRect();
+    const mp = Math.min(1, Math.max(0, (innerHeight * 0.85 - m.top) / (m.height + innerHeight * 0.35)));
+    const lit = Math.round(mp * words.length);
+    words.forEach((w, i) => w.classList.toggle('lit', i < lit));
+    onNav();
+  };
+
+  const tick = () => {
+    eased += (target - eased) * (RM ? 1 : 0.14);
+    if (Math.abs(target - eased) < 0.0005) eased = target;
+    // first 14%: the phone grows from 0.78 to 1 (the "dive")
+    const zoom = Math.min(1, eased / 0.14);
+    const s = 0.78 + 0.22 * (1 - Math.pow(1 - zoom, 3));
+    holder.style.transform = `scale(${s.toFixed(4)})`;
+    // then the screens step through
+    const p = Math.max(0, (eased - 0.14) / 0.86);
+    const idx = Math.min(N - 1, Math.floor(p * N));
+    setIdx(idx);
+    bars.forEach((b, i) => {
+      const local = Math.min(1, Math.max(0, p * N - i));
+      b.style.transform = `scaleX(${i < idx ? 1 : i === idx ? local : 0})`;
+    });
+    raf = eased === target ? 0 : requestAnimationFrame(tick);
+  };
+
+  const onScroll = () => { measure(); if (!raf) raf = requestAnimationFrame(tick); };
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll);
+  onScroll();
+})();
+</script>
+</body>
+</html>

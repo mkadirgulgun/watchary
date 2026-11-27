@@ -245,6 +245,9 @@ type RawDetails = RawItem & {
   videos?: {
     results?: { key: string; site: string; type: string }[];
   };
+  imdb_id?: string | null;
+  external_ids?: { imdb_id?: string | null };
+  recommendations?: { results?: RawItem[] };
   "watch/providers"?: {
     results?: Record<
       string,
@@ -281,7 +284,7 @@ export async function getDetails(
   type: MediaType,
   id: number,
 ): Promise<MediaDetails> {
-  const append = "credits,videos,watch/providers";
+  const append = "credits,videos,watch/providers,external_ids,recommendations";
   const raw = await fetchTmdb<RawDetails>(
     `/${type}/${id}?language=${LANG}&append_to_response=${append}`,
   );
@@ -360,6 +363,11 @@ export async function getDetails(
     nextEpisode: raw.next_episode_to_air
       ? toEpisode(raw.next_episode_to_air)
       : null,
+    imdbId: raw.external_ids?.imdb_id || raw.imdb_id || null,
+    // Afişi olmayanlar rafta boş kutu gibi durur; ayıkla.
+    recommendations: toRefs(raw.recommendations?.results ?? [], type)
+      .filter((r) => r.posterUrl)
+      .slice(0, 15),
   };
 }
 

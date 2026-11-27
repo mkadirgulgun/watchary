@@ -98,6 +98,10 @@ export type MediaDetails = MediaRef & {
   seasons: SeasonInfo[];
   episodeCount: number;
   nextEpisode: EpisodeInfo | null;
+  /** IMDb kimliği (tt1234567); OMDb puanları için */
+  imdbId: string | null;
+  /** TMDB'nin "bunu sevenler bunları da izledi" önerileri */
+  recommendations: MediaRef[];
 };
 
 /** Depoya yazılacak nesneden fazlalıkları (oyuncu, sezon vb.) atar. */

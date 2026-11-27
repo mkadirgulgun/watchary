@@ -38,6 +38,7 @@ const ACTIVITY_LABEL: Record<FeedActivity["kind"], string> = {
 };
 
 export default function ActivityScreen() {
+  const signedIn = useAuth((s) => !!s.session);
   const [picked, setPicked] = useState<FeedScope | null>(null);
   const followingIds = useSocial((s) => s.following);
   const followingKey = Object.keys(followingIds).sort().join(",");
@@ -129,10 +130,20 @@ export default function ActivityScreen() {
           </View>
         )}
 
-        {feed.loading && !feed.data && <Loading />}
+        {!signedIn && (
+          <EmptyState
+            icon="people-outline"
+            title="Akış için giriş yap"
+            message="Arkadaşlarını takip etmek, incelemeleri görmek ve yorum yapmak için bir hesap gerekiyor. Uygulamanın geri kalanı girişsiz çalışır."
+            actionLabel="Giriş Yap / Kayıt Ol"
+            onAction={() => router.push("/auth" as Href)}
+          />
+        )}
+
+        {signedIn && feed.loading && !feed.data && <Loading />}
         {feed.error && <ErrorState message={feed.error} onRetry={feed.reload} />}
 
-        {!feed.loading && !feed.error && items.length === 0 && (
+        {signedIn && !feed.loading && !feed.error && items.length === 0 && (
           <EmptyState
             icon={scope === "mine" ? "create-outline" : "people-outline"}
             title={

@@ -60,13 +60,11 @@ export default function RootLayout() {
           ...(Platform.OS === "web" ? { cardStyle: { backgroundColor: colors.background } } : {}),
         }}
       >
-        <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="auth" />
-        </Stack.Protected>
-        <Stack.Protected guard={signedIn && !onboarded}>
+        {/* Giriş şimdilik isteğe bağlı: uygulama girişsiz açılır, giriş Ayarlar'dan yapılır. */}
+        <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" />
         </Stack.Protected>
-        <Stack.Protected guard={signedIn && onboarded}>
+        <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="media/[type]/[id]" />
           <Stack.Screen name="person/[id]" />
@@ -82,8 +80,11 @@ export default function RootLayout() {
           <Stack.Screen name="profile-edit" options={MODAL} />
           <Stack.Screen name="import" options={MODAL} />
         </Stack.Protected>
+        <Stack.Protected guard={onboarded && !signedIn}>
+          <Stack.Screen name="auth" options={MODAL} />
+        </Stack.Protected>
       </Stack>
-      {signedIn && onboarded && <EpisodeSheetHost />}
+      {onboarded && <EpisodeSheetHost />}
     </>
   );
 }

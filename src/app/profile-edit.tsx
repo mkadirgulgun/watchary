@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { colors, fonts, radius, spacing, noOutline } from "@/constants/theme";
+import { useAuth } from "@/lib/auth-store";
 import { normalizeHandle, saveProfile } from "@/lib/community";
 import { useStore } from "@/lib/store";
 
@@ -28,13 +29,15 @@ export default function ProfileEditModal() {
       bio: bio.trim(),
       location: location.trim(),
     };
-    setBusy(true);
-    setError(null);
-    const err = await saveProfile({ ...profile, ...patch });
-    setBusy(false);
-    if (err) {
-      setError(err);
-      return;
+    if (useAuth.getState().session) {
+      setBusy(true);
+      setError(null);
+      const err = await saveProfile({ ...profile, ...patch });
+      setBusy(false);
+      if (err) {
+        setError(err);
+        return;
+      }
     }
     updateProfile(patch);
     close();

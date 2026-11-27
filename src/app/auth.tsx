@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -59,6 +61,11 @@ export default function AuthScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
+        {router.canGoBack() && (
+          <Pressable style={styles.close} onPress={() => router.back()} hitSlop={10} accessibilityLabel="Kapat">
+            <Ionicons name="close" size={22} color={colors.text} />
+          </Pressable>
+        )}
         <View style={styles.hero}>
           <Logo size={84} />
           <AppText variant="display">{APP_NAME}</AppText>
@@ -148,6 +155,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: spacing.lg, gap: spacing.xl },
   hero: { alignItems: "center", gap: spacing.md },
+  close: { alignSelf: "flex-end", padding: spacing.xs },
   center: { textAlign: "center" },
   form: { gap: spacing.md },
   field: { gap: spacing.sm },

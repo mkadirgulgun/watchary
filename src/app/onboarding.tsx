@@ -19,6 +19,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { ProviderSoon } from "@/components/provider-soon";
 import { APP_NAME } from "@/constants/app";
 import { colors, fonts, radius, spacing, noOutline } from "@/constants/theme";
+import { useAuth } from "@/lib/auth-store";
 import { normalizeHandle, saveProfile } from "@/lib/community";
 import { useStore } from "@/lib/store";
 
@@ -47,13 +48,16 @@ export default function OnboardingScreen() {
         name: name.trim() || profile.name,
         handle: normalizeHandle(handle.trim() || profile.handle),
       };
-      setBusy(true);
-      setError(null);
-      const err = await saveProfile(merged);
-      setBusy(false);
-      if (err) {
-        setError(err);
-        return;
+      // Giriş yapılmışsa kullanıcı adı buluta yazılır ve benzersizliği kontrol edilir
+      if (useAuth.getState().session) {
+        setBusy(true);
+        setError(null);
+        const err = await saveProfile(merged);
+        setBusy(false);
+        if (err) {
+          setError(err);
+          return;
+        }
       }
       updateProfile({ name: merged.name, handle: merged.handle });
     }

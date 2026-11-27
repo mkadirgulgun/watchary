@@ -46,29 +46,53 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <AppText variant="overline">Hesap</AppText>
 
-        <View style={styles.row}>
-          <View style={styles.icon}>
-            <Ionicons name="person-circle-outline" size={22} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText variant="title" numberOfLines={1}>
-              {email ?? "Giriş yapılmadı"}
-            </AppText>
-            <AppText variant="caption">Verilerin hesabınla bulutta yedeklenir</AppText>
-          </View>
-        </View>
+        {email ? (
+          <>
+            <View style={styles.row}>
+              <View style={styles.icon}>
+                <Ionicons name="person-circle-outline" size={22} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText variant="title" numberOfLines={1}>
+                  {email}
+                </AppText>
+                <AppText variant="caption">Verilerin hesabınla bulutta yedeklenir</AppText>
+              </View>
+            </View>
 
-        <Pressable
-          style={styles.row}
-          onPress={() => confirmAction("Çıkış yapılsın mı?", "Hesabından çıkış yapılır. Verilerin bulutta kalır.", signOut, "Çıkış yap")}
-        >
-          <View style={styles.icon}>
-            <Ionicons name="log-out-outline" size={20} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText variant="title">Çıkış Yap</AppText>
-          </View>
-        </Pressable>
+            <Pressable
+              style={styles.row}
+              onPress={() =>
+                confirmAction(
+                  "Çıkış yapılsın mı?",
+                  "Hesabından çıkış yapılır. Verilerin bulutta kalır.",
+                  signOut,
+                  "Çıkış yap",
+                )
+              }
+            >
+              <View style={styles.icon}>
+                <Ionicons name="log-out-outline" size={20} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText variant="title">Çıkış Yap</AppText>
+              </View>
+            </Pressable>
+          </>
+        ) : (
+          <Pressable style={styles.row} onPress={() => router.push("/auth" as Href)}>
+            <View style={styles.icon}>
+              <Ionicons name="log-in-outline" size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppText variant="title">Giriş Yap / Kayıt Ol</AppText>
+              <AppText variant="caption">
+                Şu an verilerin sadece bu cihazda. Giriş yaparsan bulutta yedeklenir, akış ve takip açılır.
+              </AppText>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </Pressable>
+        )}
 
         <AppText variant="overline" style={styles.gap}>
           Veri
@@ -90,7 +114,9 @@ export default function SettingsScreen() {
           onPress={() =>
             confirmAction(
               "Tüm veriler silinsin mi?",
-              "İzleme listen, puanların, yorumların ve listelerin hesabından da silinir.",
+              email
+                ? "İzleme listen, puanların, yorumların ve listelerin hesabından da silinir."
+                : "İzleme listen, puanların, yorumların ve listelerin bu cihazdan silinir.",
               resetAll,
             )
           }
@@ -102,7 +128,9 @@ export default function SettingsScreen() {
             <AppText variant="title" color={colors.danger}>
               Verilerimi Sıfırla
             </AppText>
-            <AppText variant="caption">Hesabındaki tüm kayıtları siler</AppText>
+            <AppText variant="caption">
+              {email ? "Hesabındaki tüm kayıtları siler" : "Bu cihazdaki tüm kayıtları siler"}
+            </AppText>
           </View>
         </Pressable>
 
@@ -115,8 +143,8 @@ export default function SettingsScreen() {
             <AppText variant="title">{APP_NAME}</AppText>
           </View>
           <AppText variant="bodySmall">
-            Verilerin şimdilik yalnızca bu cihazda saklanır. Hesap sistemi eklendiğinde bulutla
-            senkronlanacak.
+            Giriş yapmadan verilerin bu cihazda saklanır. Giriş yaparsan hesabınla bulutta yedeklenir ve cihazların arasında
+            senkronlanır.
           </AppText>
           <AppText variant="caption">
             {

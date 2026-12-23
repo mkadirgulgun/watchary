@@ -41,14 +41,12 @@ export const useIsFollowing = (userId: string | undefined) =>
 export async function loadFollowing(): Promise<void> {
   const uid = meId();
   if (!uid) return;
-  const { data, error } = await supabase
-    .from("follows")
-    .select("following_id")
-    .eq("follower_id", uid);
+  const { data, error } = await supabase.from("follows").select("following_id").eq("follower_id", uid);
   if (error) {
     console.warn("Takip listesi okunamadı:", error.message);
     return;
   }
+  if (meId() !== uid) return;
   const following: Record<string, true> = {};
   for (const r of data as { following_id: string }[]) following[r.following_id] = true;
   useSocial.setState({ following, loaded: true });
@@ -118,7 +116,10 @@ export async function fetchFollowList(
 /** Ad ya da kullanıcı adıyla kişi arar. */
 export async function searchUsers(query: string): Promise<PublicProfile[]> {
   // PostgREST filtre sözdizimini bozan karakterleri at
-  const q = query.replace(/[,()%*\\]/g, " ").trim().replace(/^@/, "");
+  const q = query
+    .replace(/[,()%*\\]/g, " ")
+    .trim()
+    .replace(/^@/, "");
   if (q.length < 2) return [];
   const { data, error } = await supabase
     .from("profiles")
@@ -222,7 +223,11 @@ export async function fetchFeed(scope: FeedScope): Promise<FeedItem[]> {
   const uid = meId();
   if (!uid) return [];
   const ids =
-    scope === "following" ? Object.keys(useSocial.getState().following) : scope === "mine" ? [uid] : null;
+    scope === "following"
+      ? Object.keys(useSocial.getState().following)
+      : scope === "mine"
+        ? [uid]
+        : null;
   if (ids && ids.length === 0) return [];
 
   let rq = supabase.from("reviews").select(REVIEW_SELECT);

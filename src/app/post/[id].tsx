@@ -1,3 +1,4 @@
+import { useShield } from "@/lib/shield";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Href, router, useLocalSearchParams } from "expo-router";
@@ -61,6 +62,7 @@ export default function PostScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const review = data?.review;
+  const shield = useShield(review);
   const baseLiked = data?.liked ?? false;
   const liked = baseLiked !== likeFlipped;
   const likes = (data?.likes ?? 0) + (likeFlipped ? (baseLiked ? -1 : 1) : 0);
@@ -106,10 +108,7 @@ export default function PostScreen() {
   const isEp = !!review && review.season !== null && review.episode !== null;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { paddingTop: insets.top + spacing.sm }]}>
         <Pressable onPress={back} hitSlop={10} accessibilityLabel="Geri">
           <Ionicons name="chevron-back" size={24} color={colors.text} />
@@ -174,7 +173,7 @@ export default function PostScreen() {
               </View>
             </Pressable>
 
-            {review.spoiler && !revealed ? (
+            {(review.spoiler || shield) && !revealed ? (
               <SpoilerMask text={review.text} onReveal={() => setRevealed(true)} />
             ) : (
               !!review.text && <AppText variant="body">{review.text}</AppText>
@@ -202,34 +201,35 @@ export default function PostScreen() {
             <AppText variant="bodySmall">Henüz yorum yok. İlk yorumu sen yaz.</AppText>
           )}
 
-          {comments.map((c) => {
-            const own = c.userId === me;
-            return (
-              <View key={c.id} style={styles.comment}>
-                <Pressable onPress={() => openUser(own ? profile.handle : c.authorHandle)}>
-                  <Avatar
-                    name={own ? profile.name : c.authorName}
-                    uri={own ? profile.avatarUri : c.authorAvatar}
-                    size={30}
-                  />
-                </Pressable>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="label">
-                    {own ? profile.name : c.authorName}{" "}
-                    <AppText variant="caption">• {timeAgo(c.at)}</AppText>
-                  </AppText>
-                  <AppText variant="body">{c.text}</AppText>
-                  {own && (
-                    <Pressable onPress={() => remove(c.id)} hitSlop={8} style={styles.del}>
-                      <AppText variant="caption" color={colors.textTertiary}>
-                        Sil
-                      </AppText>
-                    </Pressable>
-                  )}
+          {(!shield || revealed) &&
+            comments.map((c) => {
+              const own = c.userId === me;
+              return (
+                <View key={c.id} style={styles.comment}>
+                  <Pressable onPress={() => openUser(own ? profile.handle : c.authorHandle)}>
+                    <Avatar
+                      name={own ? profile.name : c.authorName}
+                      uri={own ? profile.avatarUri : c.authorAvatar}
+                      size={30}
+                    />
+                  </Pressable>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="label">
+                      {own ? profile.name : c.authorName}{" "}
+                      <AppText variant="caption">• {timeAgo(c.at)}</AppText>
+                    </AppText>
+                    <AppText variant="body">{c.text}</AppText>
+                    {own && (
+                      <Pressable onPress={() => remove(c.id)} hitSlop={8} style={styles.del}>
+                        <AppText variant="caption" color={colors.textTertiary}>
+                          Sil
+                        </AppText>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
         </ScrollView>
       )}
 

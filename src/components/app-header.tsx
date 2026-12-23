@@ -1,3 +1,5 @@
+import { useNews } from "@/lib/news";
+import { useAuth } from "@/lib/auth-store";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,13 +19,23 @@ export function AppHeader() {
   const insets = useSafeAreaInsets();
   const name = useStore((s) => s.profile.name);
   const avatarUri = useStore((s) => s.profile.avatarUri);
-  const unread = useUnreadCount();
+  const offline = useAuth((s) => !!s.session && s.connection === "offline");
+  const seenAt = useStore((s) => s.notifSeenAt);
+  const unread = useUnreadCount() + useNews((s) => s.items.filter((n) => n.at > seenAt).length);
 
   return (
     <View style={[styles.bar, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.brand}>
         <Logo size={26} />
         <AppText variant="headline">{APP_NAME}</AppText>
+        {offline && (
+          <Pressable
+            accessibilityLabel="Eşitleme bekliyor"
+            onPress={() => router.push("/settings" as Href)}
+          >
+            <Ionicons name="cloud-offline-outline" size={19} color={colors.primary} />
+          </Pressable>
+        )}
       </View>
       <View style={styles.actions}>
         <Pressable onPress={openSearch} hitSlop={10} accessibilityLabel="Ara">

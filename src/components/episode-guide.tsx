@@ -19,6 +19,7 @@ import { useAsync } from "@/lib/use-async";
 type Props = { show: MediaDetails };
 
 export function EpisodeGuide({ show }: Props) {
+  const shield = useStore((s) => s.preferences.spoilers);
   const watchedMap = useStore((s) => s.episodes[show.key]);
   const toggleEpisode = useStore((s) => s.toggleEpisode);
   const setEpisodes = useStore((s) => s.setEpisodes);
@@ -31,26 +32,20 @@ export function EpisodeGuide({ show }: Props) {
   }, []);
 
   const [season, setSeason] = useState(initialSeason);
-  const { data, loading, error, reload } = useAsync(
-    () => getSeason(show.id, season),
-    [show.id, season],
-  );
+  const { data, loading, error, reload } = useAsync(() => getSeason(show.id, season), [show.id, season]);
 
   const today = todayISO();
   const episodes = data ?? [];
   const aired = episodes.filter((e) => e.airDate && e.airDate <= today);
-  const watchedCount = episodes.filter(
-    (e) => watchedMap?.[episodeKey(e.season, e.number)],
-  ).length;
+  const watchedCount = episodes.filter((e) => watchedMap?.[episodeKey(e.season, e.number)]).length;
   const allAiredWatched =
-    aired.length > 0 &&
-    aired.every((e) => watchedMap?.[episodeKey(e.season, e.number)]);
+    aired.length > 0 && aired.every((e) => watchedMap?.[episodeKey(e.season, e.number)]);
   const nextUp = aired.find((e) => !watchedMap?.[episodeKey(e.season, e.number)]);
 
   const toggleSeason = () =>
     setEpisodes(
       show,
-      aired.map((e) => ({ season: e.season, episode: e.number })),
+      aired.map((e) => ({ season: e.season, episode: e.number, runtime: e.runtime })),
       !allAiredWatched,
       show.runtime,
     );
@@ -70,7 +65,11 @@ export function EpisodeGuide({ show }: Props) {
         )}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.seasons}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.seasons}
+      >
         {show.seasons.map((s) => (
           <Chip
             key={s.number}
@@ -98,6 +97,7 @@ export function EpisodeGuide({ show }: Props) {
 
       {episodes.map((e) => {
         const watched = !!watchedMap?.[episodeKey(e.season, e.number)];
+        const hidden = shield && !watched;
         const future = !e.airDate || e.airDate > today;
         const isNext = nextUp?.id === e.id;
         return (
@@ -107,7 +107,7 @@ export function EpisodeGuide({ show }: Props) {
             onPress={() => openEpisode(show.id, e.season, e.number)}
           >
             <View style={styles.still}>
-              {e.stillUrl && (
+              {!hidden && e.stillUrl && (
                 <Image
                   source={{ uri: e.stillUrl }}
                   style={StyleSheet.absoluteFill}
@@ -133,15 +133,17 @@ export function EpisodeGuide({ show }: Props) {
                 {e.runtime ? ` • ${e.runtime} dk` : ""}
               </AppText>
               <AppText variant="title" numberOfLines={1}>
-                {e.name}
+                {hidden ? "Bölüm " + e.number : e.name}
               </AppText>
               {future ? (
                 <AppText variant="caption">
-                  {e.airDate ? `${formatShortDate(e.airDate)} tarihinde yayınlanacak` : "Yayın tarihi belli değil"}
+                  {e.airDate
+                    ? `${formatShortDate(e.airDate)} tarihinde yayınlanacak`
+                    : "Yayın tarihi belli değil"}
                 </AppText>
               ) : (
                 <AppText variant="caption" numberOfLines={2}>
-                  {e.overview || "Özet yok."}
+                  {hidden ? "Spoiler koruması açık" : e.overview || "Özet yok."}
                 </AppText>
               )}
             </View>
@@ -149,9 +151,7 @@ export function EpisodeGuide({ show }: Props) {
               {!future && (
                 <Pressable
                   hitSlop={8}
-                  onPress={() =>
-                    toggleEpisode(show, e.season, e.number, e.runtime ?? show.runtime)
-                  }
+                  onPress={() => toggleEpisode(show, e.season, e.number, e.runtime ?? show.runtime)}
                   accessibilityLabel="İzlendi olarak işaretle"
                 >
                   <Ionicons

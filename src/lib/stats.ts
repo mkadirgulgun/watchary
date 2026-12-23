@@ -25,13 +25,10 @@ export function computeStats(
   entries: Record<string, Entry>,
   episodes: Record<string, Record<string, number>>,
   rewatchedMovies: number,
+  durations: Record<string, Record<string, number>> = {},
 ): Stats {
   const all = Object.values(entries);
-  const monthStart = new Date(
-    new Date().getFullYear(),
-    new Date().getMonth(),
-    1,
-  ).getTime();
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
 
   let movieMinutes = 0;
   let showMinutes = 0;
@@ -63,17 +60,23 @@ export function computeStats(
     if (e.ref.type === "movie") {
       if (e.watched) {
         moviesWatched += 1;
-        movieMinutes += e.runtime ?? DEFAULT_MOVIE_MIN;
+        movieMinutes += (e.runtime ?? DEFAULT_MOVIE_MIN) * (e.watchDates?.length || 1);
         bumpGenres(e);
       }
     } else {
-      const eps = Object.values(episodes[e.ref.key] ?? {});
-      if (eps.length > 0) {
-        showsTracked += 1;
-        episodesWatched += eps.length;
-        episodesThisMonth += eps.filter((t) => t >= monthStart).length;
-        showMinutes += eps.length * (e.runtime ?? DEFAULT_EPISODE_MIN);
+      const runs = [
+        ...(e.previousRuns ?? []),
+        { dates: episodes[e.ref.key] ?? {}, durations: durations[e.ref.key] ?? {} },
+      ];
+      if (runs.some((run) => Object.keys(run.dates).length)) {
+        showsTracked++;
         bumpGenres(e);
+        for (const run of runs)
+          for (const [key, at] of Object.entries(run.dates)) {
+            episodesWatched++;
+            if (at >= monthStart) episodesThisMonth++;
+            showMinutes += run.durations[key] ?? e.runtime ?? DEFAULT_EPISODE_MIN;
+          }
       }
       if (e.watched) showsCompleted += 1;
     }

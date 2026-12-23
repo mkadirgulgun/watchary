@@ -61,11 +61,66 @@ const PERSIST_PREFIXES = [
 const PERSIST_MS = 30 * 60 * 1000;
 const STORE_PREFIX = "tmdb-cache:";
 
-async function fetchTmdb<T>(path: string): Promise<T> {
+const seasonIndex = STORE_PREFIX + "seasons";
+let writes = Promise.resolve();
+function cacheSeason(path: string, episodes: RawEpisode[]) {
+  const key = STORE_PREFIX + path;
+  const data = {
+    episodes: episodes.map(
+      ({ id, season_number, episode_number, name, overview, air_date, runtime, still_path }) => ({
+        id,
+        season_number,
+        episode_number,
+        name,
+        overview,
+        air_date,
+        runtime,
+        still_path,
+      }),
+    ),
+  };
+  const body = JSON.stringify({ at: Date.now(), data });
+  if (body.length > 90000) return;
+  writes = writes
+    .then(async () => {
+      const existing: string[] = JSON.parse((await AsyncStorage.getItem(seasonIndex)) ?? "[]");
+      const keys = [key, ...existing.filter((k) => k !== key)];
+      for (const stale of keys.slice(16))
+        if (stale.startsWith(STORE_PREFIX + "/tv/")) await AsyncStorage.removeItem(stale);
+      await AsyncStorage.setItem(seasonIndex, JSON.stringify(keys.slice(0, 16)));
+      await AsyncStorage.setItem(key, body);
+    })
+    .catch(() => {});
+}
+
+const pending = new Map<string, Promise<unknown>>();
+const queue: (() => void)[] = [];
+let active = 0;
+function fetchTmdb<T>(path: string): Promise<T> {
+  const inFlight = pending.get(path);
+  if (inFlight) return inFlight as Promise<T>;
+  const job = (async () => {
+    if (active >= 6) await new Promise<void>((resolve) => queue.push(resolve));
+    else active++;
+    try {
+      return await readTmdb<T>(path);
+    } finally {
+      pending.delete(path);
+      const next = queue.shift();
+      if (next) next();
+      else active--;
+    }
+  })();
+  pending.set(path, job);
+  return job;
+}
+
+async function readTmdb<T>(path: string): Promise<T> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data as T;
 
-  const persist = PERSIST_PREFIXES.some((p) => path.startsWith(p));
+  const season = /^\/tv\/\d+\/season\/\d+\?/.test(path);
+  const persist = season || PERSIST_PREFIXES.some((p) => path.startsWith(p));
   let stale: T | null = null;
 
   if (persist) {
@@ -73,7 +128,7 @@ async function fetchTmdb<T>(path: string): Promise<T> {
       const raw = await AsyncStorage.getItem(STORE_PREFIX + path);
       if (raw) {
         const saved = JSON.parse(raw) as { at: number; data: T };
-        if (Date.now() - saved.at < PERSIST_MS) {
+        if (Date.now() - saved.at < (season ? 6 * 60 * 60 * 1000 : PERSIST_MS)) {
           cache.set(path, { at: Date.now(), data: saved.data });
           return saved.data;
         }
@@ -85,19 +140,23 @@ async function fetchTmdb<T>(path: string): Promise<T> {
   }
 
   try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(`${BASE_URL}${path}`, {
       headers: { Authorization: `Bearer ${TOKEN}` },
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
     if (!response.ok) {
       throw new Error(`TMDB hatası: ${response.status}`);
     }
     const data = await response.json();
+    if (cache.size >= 200) cache.delete(cache.keys().next().value!);
     cache.set(path, { at: Date.now(), data });
-    if (persist) {
-      AsyncStorage.setItem(
-        STORE_PREFIX + path,
-        JSON.stringify({ at: Date.now(), data }),
-      ).catch(() => {});
+    if (season) cacheSeason(path, data.episodes ?? []);
+    else if (persist) {
+      AsyncStorage.setItem(STORE_PREFIX + path, JSON.stringify({ at: Date.now(), data })).catch(
+        () => {},
+      );
     }
     return data as T;
   } catch (e) {
@@ -126,10 +185,7 @@ export function sized(url: string | null, size: PosterSize | BackdropSize): stri
 
 function toRef(raw: RawItem, forcedType?: MediaType): MediaRef | null {
   const type: MediaType | null =
-    forcedType ??
-    (raw.media_type === "movie" || raw.media_type === "tv"
-      ? raw.media_type
-      : null);
+    forcedType ?? (raw.media_type === "movie" || raw.media_type === "tv" ? raw.media_type : null);
   if (!type) return null;
   const releaseDate = (type === "movie" ? raw.release_date : raw.first_air_date) ?? "";
   return {
@@ -148,26 +204,18 @@ function toRef(raw: RawItem, forcedType?: MediaType): MediaRef | null {
 }
 
 function toRefs(results: RawItem[], forcedType?: MediaType): MediaRef[] {
-  return results
-    .map((r) => toRef(r, forcedType))
-    .filter((r): r is MediaRef => r !== null);
+  return results.map((r) => toRef(r, forcedType)).filter((r): r is MediaRef => r !== null);
 }
 
 type ListResponse = { results: RawItem[] };
 
-export async function getTrending(
-  type: MediaType | "all" = "all",
-): Promise<MediaRef[]> {
-  const data = await fetchTmdb<ListResponse>(
-    `/trending/${type}/week?language=${LANG}`,
-  );
+export async function getTrending(type: MediaType | "all" = "all"): Promise<MediaRef[]> {
+  const data = await fetchTmdb<ListResponse>(`/trending/${type}/week?language=${LANG}`);
   return toRefs(data.results, type === "all" ? undefined : type);
 }
 
 export async function getPopularMovies(): Promise<MediaRef[]> {
-  const data = await fetchTmdb<ListResponse>(
-    `/movie/popular?language=${LANG}&region=${REGION}`,
-  );
+  const data = await fetchTmdb<ListResponse>(`/movie/popular?language=${LANG}&region=${REGION}`);
   return toRefs(data.results, "movie");
 }
 
@@ -177,16 +225,12 @@ export async function getPopularShows(): Promise<MediaRef[]> {
 }
 
 export async function getTopRated(type: MediaType): Promise<MediaRef[]> {
-  const data = await fetchTmdb<ListResponse>(
-    `/${type}/top_rated?language=${LANG}`,
-  );
+  const data = await fetchTmdb<ListResponse>(`/${type}/top_rated?language=${LANG}`);
   return toRefs(data.results, type);
 }
 
 export async function getUpcomingMovies(): Promise<MediaRef[]> {
-  const data = await fetchTmdb<ListResponse>(
-    `/movie/upcoming?language=${LANG}&region=${REGION}`,
-  );
+  const data = await fetchTmdb<ListResponse>(`/movie/upcoming?language=${LANG}&region=${REGION}`);
   const today = new Date().toISOString().slice(0, 10);
   return toRefs(data.results, "movie")
     .filter((m) => m.releaseDate >= today)
@@ -202,10 +246,7 @@ export async function searchMulti(query: string): Promise<MediaRef[]> {
   return toRefs(data.results);
 }
 
-export async function searchMovieByTitle(
-  title: string,
-  year?: string,
-): Promise<MediaRef | null> {
+export async function searchMovieByTitle(title: string, year?: string): Promise<MediaRef | null> {
   const q = encodeURIComponent(title);
   const y = year ? `&year=${year}` : "";
   const data = await fetchTmdb<ListResponse>(
@@ -280,10 +321,7 @@ function toEpisode(raw: RawEpisode): EpisodeInfo {
   };
 }
 
-export async function getDetails(
-  type: MediaType,
-  id: number,
-): Promise<MediaDetails> {
+export async function getDetails(type: MediaType, id: number): Promise<MediaDetails> {
   const append = "credits,videos,watch/providers,external_ids,recommendations";
   const raw = await fetchTmdb<RawDetails>(
     `/${type}/${id}?language=${LANG}&append_to_response=${append}`,
@@ -305,8 +343,7 @@ export async function getDetails(
     photoUrl: imageUrl(c.profile_path, "w185"),
   }));
 
-  const director =
-    raw.credits?.crew?.find((c) => c.job === "Director")?.name ?? null;
+  const director = raw.credits?.crew?.find((c) => c.job === "Director")?.name ?? null;
 
   const region = raw["watch/providers"]?.results?.[REGION];
   const providers: Provider[] = [];
@@ -324,9 +361,7 @@ export async function getDetails(
     }
   }
 
-  const trailer = raw.videos?.results?.find(
-    (v) => v.site === "YouTube" && v.type === "Trailer",
-  );
+  const trailer = raw.videos?.results?.find((v) => v.site === "YouTube" && v.type === "Trailer");
 
   const seasons: SeasonInfo[] = (raw.seasons ?? [])
     .filter((s) => s.season_number > 0 && s.episode_count > 0)
@@ -355,14 +390,10 @@ export async function getDetails(
     watchLink: region?.link ?? null,
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
     network:
-      type === "tv"
-        ? (raw.networks?.[0]?.name ?? null)
-        : (raw.production_companies?.[0]?.name ?? null),
+      type === "tv" ? (raw.networks?.[0]?.name ?? null) : (raw.production_companies?.[0]?.name ?? null),
     seasons,
     episodeCount: raw.number_of_episodes ?? 0,
-    nextEpisode: raw.next_episode_to_air
-      ? toEpisode(raw.next_episode_to_air)
-      : null,
+    nextEpisode: raw.next_episode_to_air ? toEpisode(raw.next_episode_to_air) : null,
     imdbId: raw.external_ids?.imdb_id || raw.imdb_id || null,
     // Afişi olmayanlar rafta boş kutu gibi durur; ayıkla.
     recommendations: toRefs(raw.recommendations?.results ?? [], type)
@@ -371,10 +402,7 @@ export async function getDetails(
   };
 }
 
-export async function getSeason(
-  showId: number,
-  seasonNumber: number,
-): Promise<EpisodeInfo[]> {
+export async function getSeason(showId: number, seasonNumber: number): Promise<EpisodeInfo[]> {
   const data = await fetchTmdb<{ episodes?: RawEpisode[] }>(
     `/tv/${showId}/season/${seasonNumber}?language=${LANG}`,
   );
@@ -445,9 +473,7 @@ export async function getPerson(id: number): Promise<PersonDetails> {
   return {
     id: raw.id,
     name: raw.name,
-    photoUrl: raw.profile_path
-      ? `https://image.tmdb.org/t/p/h632${raw.profile_path}`
-      : null,
+    photoUrl: raw.profile_path ? `https://image.tmdb.org/t/p/h632${raw.profile_path}` : null,
     department: DEPARTMENTS[raw.known_for_department ?? ""] ?? raw.known_for_department ?? "",
     birthday: raw.birthday || null,
     deathday: raw.deathday || null,
@@ -469,10 +495,7 @@ type RawEpisodeDetails = RawEpisode & {
 };
 
 /** Bir film/dizinin yazısız sahne görselleri (profil kapağı için). */
-export async function getBackdrops(
-  type: MediaType,
-  id: number,
-): Promise<string[]> {
+export async function getBackdrops(type: MediaType, id: number): Promise<string[]> {
   const data = await fetchTmdb<{ backdrops?: { file_path: string; vote_average?: number }[] }>(
     `/${type}/${id}/images?include_image_language=null`,
   );
@@ -489,9 +512,7 @@ export async function getEpisode(
   episode: number,
 ): Promise<EpisodeDetails> {
   const [raw, show] = await Promise.all([
-    fetchTmdb<RawEpisodeDetails>(
-      `/tv/${showId}/season/${season}/episode/${episode}?language=${LANG}`,
-    ),
+    fetchTmdb<RawEpisodeDetails>(`/tv/${showId}/season/${season}/episode/${episode}?language=${LANG}`),
     getDetails("tv", showId),
   ]);
 
@@ -552,3 +573,43 @@ export const GENRES: Record<number, string> = {
   10767: "Talk Show",
   10768: "Savaş & Politika",
 };
+
+export async function subscriptions(type: MediaType) {
+  const data = await fetchTmdb<{ results: { provider_id: number; provider_name: string }[] }>(
+    "/watch/providers/" + type + "?language=" + LANG + "&watch_region=" + REGION,
+  );
+  return data.results.map((p) => ({ id: String(p.provider_id), name: p.provider_name }));
+}
+export type DiscoverOptions = {
+  type: MediaType;
+  minutes: number;
+  genre: number;
+  mood: string;
+  min: number;
+  platforms: string[];
+};
+export async function discover(options: DiscoverOptions) {
+  const { type, minutes, genre, mood, min, platforms } = options;
+  const params = new URLSearchParams({
+    language: LANG,
+    watch_region: REGION,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    "vote_count.gte": "20",
+    "vote_average.gte": String(min * 2),
+    [type === "movie" ? "primary_release_date.lte" : "first_air_date.lte"]: new Date()
+      .toISOString()
+      .slice(0, 10),
+  });
+  if (minutes) {
+    params.set("with_runtime.gte", "1");
+    params.set("with_runtime.lte", String(minutes));
+  }
+  if (genre || mood) params.set("with_genres", genre ? String(genre) : mood);
+  if (platforms.length) {
+    params.set("with_watch_providers", platforms.join("|"));
+    params.set("with_watch_monetization_types", "flatrate");
+  }
+  const data = await fetchTmdb<ListResponse>("/discover/" + type + "?" + params);
+  return toRefs(data.results, type);
+}

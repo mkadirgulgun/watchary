@@ -1,7 +1,8 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-} from "@expo-google-fonts/inter";
+import { AlertHost } from "@/components/preferences";
+import { Button } from "@/components/button";
+import { AppText } from "@/components/app-text";
+import { useCloudSync, acceptGuest, cancelGuest } from "@/lib/sync";
+import { Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
 import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
@@ -18,7 +19,6 @@ import { colors } from "@/constants/theme";
 import { useAuth } from "@/lib/auth";
 import { useHydrated, useStore } from "@/lib/store";
 import { useNotificationPolling } from "@/lib/notifications";
-import { useCloudSync } from "@/lib/sync";
 
 // Web'de varsayılan yığın sayfa geçişi çizmez; JavaScript tabanlı yığın web'de de animasyonlu.
 // Telefonda işletim sisteminin kendi (native) geçişi kullanılır.
@@ -35,21 +35,49 @@ export default function RootLayout() {
     PlusJakartaSans_800ExtraBold,
   });
   const hydrated = useHydrated();
+  const owner = useStore((s) => s.ownerId);
   const onboarded = useStore((s) => s.onboarded);
   const session = useAuth((s) => s.session);
   const authReady = useAuth((s) => s.ready);
   const synced = useAuth((s) => s.synced);
+  const connection = useAuth((s) => s.connection);
   useCloudSync();
   useNotificationPolling();
 
   const signedIn = !!session;
   // Giriş yapıldıysa, buluttaki veri gelene kadar bekle (yoksa onboarding bir an görünür).
+  if (signedIn && (connection === "merge" || connection === "other")) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          padding: 28,
+          gap: 20,
+          backgroundColor: colors.background,
+        }}
+      >
+        <AppText variant="headline">
+          {connection === "merge" ? "Günlüğünü hesabına taşı" : "Farklı bir hesap kayıtlı"}
+        </AppText>
+        <AppText variant="body">
+          {connection === "merge"
+            ? "Bu cihazdaki izleme geçmişin ve listelerin hesabına eklenir. Mevcut hesap profilin korunur. Misafir incelemelerin yalnızca sana görünür."
+            : "Cihazdaki kayıtları korumak için önce asıl hesabınla giriş yapıp senkronizasyonu tamamla."}
+        </AppText>
+        {connection === "merge" && <Button label="Kayıtları birleştir" onPress={acceptGuest} />}
+        <Button label="Girişten vazgeç" variant="secondary" onPress={cancelGuest} />
+      </View>
+    );
+  }
   if (!fontsLoaded || !hydrated || !authReady || (signedIn && !synced)) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
+  const locked = !!owner && !signedIn;
   return (
     <>
+      {!locked && <AlertHost />}
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -61,10 +89,10 @@ export default function RootLayout() {
         }}
       >
         {/* Giriş şimdilik isteğe bağlı: uygulama girişsiz açılır, giriş Ayarlar'dan yapılır. */}
-        <Stack.Protected guard={!onboarded}>
+        <Stack.Protected guard={!locked && !onboarded}>
           <Stack.Screen name="onboarding" />
         </Stack.Protected>
-        <Stack.Protected guard={onboarded}>
+        <Stack.Protected guard={!locked && onboarded}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="media/[type]/[id]" />
           <Stack.Screen name="person/[id]" />
@@ -73,6 +101,8 @@ export default function RootLayout() {
           <Stack.Screen name="notifications" />
           <Stack.Screen name="post/[id]" />
           <Stack.Screen name="search" />
+          <Stack.Screen name="wrapped" />
+          <Stack.Screen name="tonight" />
           <Stack.Screen name="profile" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="list/[id]" />
@@ -80,11 +110,11 @@ export default function RootLayout() {
           <Stack.Screen name="profile-edit" options={MODAL} />
           <Stack.Screen name="import" options={MODAL} />
         </Stack.Protected>
-        <Stack.Protected guard={onboarded && !signedIn}>
+        <Stack.Protected guard={locked || (onboarded && !signedIn)}>
           <Stack.Screen name="auth" options={MODAL} />
         </Stack.Protected>
       </Stack>
-      {onboarded && <EpisodeSheetHost />}
+      {!locked && onboarded && <EpisodeSheetHost />}
     </>
   );
 }

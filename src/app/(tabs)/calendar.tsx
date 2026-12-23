@@ -1,7 +1,8 @@
+import { isTracked } from "@/lib/tracking";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { AppHeader } from "@/components/app-header";
@@ -44,27 +45,37 @@ export default function CalendarScreen() {
   const tracked = useMemo(
     () =>
       Object.values(entries)
-        .filter(
-          (e) =>
-            e.ref.type === "tv" &&
-            (e.watchlist || Object.keys(episodes[e.ref.key] ?? {}).length > 0),
-        )
+        .filter((e) => isTracked(e, episodes[e.ref.key]))
         .map((e) => e.ref),
     [entries, episodes],
   );
   const trackedSig = tracked.map((t) => t.key).join("|");
 
-  const { data, loading, error, reload } = useAsync(
-    () => loadCalendar(tracked),
-    [trackedSig],
+  const { data, loading, error, reload } = useAsync(() => loadCalendar(tracked), [trackedSig]);
+  useEffect(() => {
+    if (!data) return;
+    const state = useStore.getState();
+    const dates = { ...state.alertDates };
+    let changed = false;
+    for (const item of [...data.items, ...data.shows.map((s) => s.next)]) {
+      if (item && reminders[item.id] && dates[item.id]?.date !== item.date) {
+        dates[item.id] = { title: item.title, date: item.date, kind: item.kind };
+        changed = true;
+      }
+    }
+    if (changed) useStore.setState({ alertDates: dates });
+  }, [data, reminders]);
+  const hide = useStore((s) => s.preferences.spoilers);
+  const items = (data?.items ?? []).map((i) =>
+    hide && i.episode && !episodes[i.ref.key]?.[i.episode.season + "x" + i.episode.number]
+      ? { ...i, subtitle: i.subtitle.split(" • ")[0], imageUrl: null, overview: "" }
+      : i,
   );
-  const items = data?.items ?? [];
   // Sadece yeni bölümü olan diziler gösterilir.
   const shows = (data?.shows ?? []).filter((s) => s.next);
 
   const days = useMemo(
-    () =>
-      Array.from({ length: PAST_DAYS + FUTURE_DAYS + 1 }, (_, i) => addDays(today, i - PAST_DAYS)),
+    () => Array.from({ length: PAST_DAYS + FUTURE_DAYS + 1 }, (_, i) => addDays(today, i - PAST_DAYS)),
     [today],
   );
   const countByDate = useMemo(() => {
@@ -81,6 +92,10 @@ export default function CalendarScreen() {
   const onDay = items.filter((i) => i.date === selected);
   const later = items.filter((i) => i.date > selected).slice(0, 12);
   const alerts = items.filter((i) => reminders[i.id]);
+  const dates = useStore((s) => s.alertDates);
+  const otherAlerts = Object.entries(dates).filter(
+    ([id]) => reminders[id] && !alerts.some((i) => i.id === id),
+  );
   const selectedDate = parseISO(selected);
 
   const dayTitle =
@@ -100,14 +115,23 @@ export default function CalendarScreen() {
         </View>
 
         <View style={styles.tabs}>
-          <Pressable style={[styles.tab, tab === "schedule" && styles.tabOn]} onPress={() => setTab("schedule")}>
-            <AppText variant="label" color={tab === "schedule" ? colors.onPrimary : colors.textSecondary}>
+          <Pressable
+            style={[styles.tab, tab === "schedule" && styles.tabOn]}
+            onPress={() => setTab("schedule")}
+          >
+            <AppText
+              variant="label"
+              color={tab === "schedule" ? colors.onPrimary : colors.textSecondary}
+            >
               Yaklaşan Program
             </AppText>
           </Pressable>
-          <Pressable style={[styles.tab, tab === "alerts" && styles.tabOn]} onPress={() => setTab("alerts")}>
+          <Pressable
+            style={[styles.tab, tab === "alerts" && styles.tabOn]}
+            onPress={() => setTab("alerts")}
+          >
             <AppText variant="label" color={tab === "alerts" ? colors.onPrimary : colors.textSecondary}>
-              Hatırlatıcılar ({alerts.length})
+              Hatırlatıcılar ({alerts.length + otherAlerts.length})
             </AppText>
           </Pressable>
         </View>
@@ -158,7 +182,12 @@ export default function CalendarScreen() {
                     </AppText>
                     <View style={styles.dots}>
                       {count > 0 && (
-                        <View style={[styles.dot, { backgroundColor: on ? colors.onPrimary : colors.primary }]} />
+                        <View
+                          style={[
+                            styles.dot,
+                            { backgroundColor: on ? colors.onPrimary : colors.primary },
+                          ]}
+                        />
                       )}
                     </View>
                   </Pressable>
@@ -170,8 +199,8 @@ export default function CalendarScreen() {
               <View style={styles.hint}>
                 <Ionicons name="notifications-outline" size={20} color={colors.primary} />
                 <AppText variant="bodySmall" style={{ flex: 1 }}>
-                  Dizileri “Takip Et” dediğinde yeni bölüm tarihleri burada belirir. Şimdilik
-                  yaklaşan filmleri görüyorsun.
+                  Dizileri “Takip Et” dediğinde yeni bölüm tarihleri burada belirir. Şimdilik yaklaşan
+                  filmleri görüyorsun.
                 </AppText>
               </View>
             )}
@@ -190,7 +219,7 @@ export default function CalendarScreen() {
                     show={s}
                     today={today}
                     reminder={!!(s.next && reminders[s.next.id])}
-                    onReminder={() => s.next && toggleReminder(s.next.id)}
+                    onReminder={() => s.next && toggleReminder(s.next.id, s.next)}
                   />
                 ))}
               </View>
@@ -214,11 +243,10 @@ export default function CalendarScreen() {
                 item={i}
                 today={today}
                 reminder={!!reminders[i.id]}
-                onReminder={() => toggleReminder(i.id)}
+                onReminder={() => toggleReminder(i.id, i)}
                 onMark={
                   i.episode && i.date <= today
-                    ? () =>
-                        toggleEpisode(i.ref, i.episode!.season, i.episode!.number, i.runtime)
+                    ? () => toggleEpisode(i.ref, i.episode!.season, i.episode!.number, i.runtime)
                     : undefined
                 }
               />
@@ -236,7 +264,7 @@ export default function CalendarScreen() {
                     key={i.id}
                     item={i}
                     reminder={!!reminders[i.id]}
-                    onReminder={() => toggleReminder(i.id)}
+                    onReminder={() => toggleReminder(i.id, i)}
                   />
                 ))}
               </>
@@ -249,19 +277,29 @@ export default function CalendarScreen() {
             <View style={styles.hint}>
               <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
               <AppText variant="bodySmall" style={{ flex: 1 }}>
-                Hatırlatıcılar şimdilik uygulama içinde listelenir. Telefon bildirimi için sonraki
-                aşamada bildirim servisi bağlanacak.
+                Telefon bildirimlerini ve hatırlatma saatini Ayarlar’dan yönetebilirsin. Web’de
+                hatırlatıcılarını bu listede görebilirsin.
               </AppText>
             </View>
-            {alerts.length === 0 && (
+            {alerts.length + otherAlerts.length === 0 && (
               <EmptyState
                 icon="notifications-off-outline"
                 title="Hatırlatıcı yok"
                 message="Bir yayının yanındaki zil simgesine dokunarak ekleyebilirsin."
               />
             )}
+            {otherAlerts.map(([id, a]) => (
+              <View style={styles.hint} key={id}>
+                <AppText style={{ flex: 1 }}>
+                  {a.title} • {formatShortDate(a.date)}
+                </AppText>
+                <Pressable onPress={() => toggleReminder(id)}>
+                  <AppText color={colors.primary}>Kaldır</AppText>
+                </Pressable>
+              </View>
+            ))}
             {alerts.map((i) => (
-              <SmallRow key={i.id} item={i} reminder onReminder={() => toggleReminder(i.id)} />
+              <SmallRow key={i.id} item={i} reminder onReminder={() => toggleReminder(i.id, i)} />
             ))}
           </>
         )}
@@ -375,7 +413,12 @@ function BigCard({
         )}
         <View style={styles.bigActions}>
           {onMark ? (
-            <Button style={{ flex: 1 }} icon="checkmark-circle-outline" label="İzlendi İşaretle" onPress={onMark} />
+            <Button
+              style={{ flex: 1 }}
+              icon="checkmark-circle-outline"
+              label="İzlendi İşaretle"
+              onPress={onMark}
+            />
           ) : (
             <Button
               style={{ flex: 1 }}
@@ -408,7 +451,11 @@ function SmallRow({
     <Pressable style={styles.small} onPress={() => openMedia(item.ref.type, item.ref.id)}>
       <View style={styles.smallPoster}>
         {item.ref.posterUrl && (
-          <Image source={{ uri: sized(item.ref.posterUrl, "w154") ?? item.ref.posterUrl }} style={styles.fill} contentFit="cover" />
+          <Image
+            source={{ uri: sized(item.ref.posterUrl, "w154") ?? item.ref.posterUrl }}
+            style={styles.fill}
+            contentFit="cover"
+          />
         )}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
@@ -436,7 +483,12 @@ function SmallRow({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: spacing.xxl * 2 },
+  content: {
+    padding: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.lg,
+    paddingBottom: spacing.xxl * 2,
+  },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   tabs: {

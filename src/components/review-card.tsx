@@ -1,3 +1,4 @@
+import { useShield } from "@/lib/shield";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Href, router } from "expo-router";
@@ -84,7 +85,8 @@ export function ReviewCard({ review, hideSpoilers = true, showAuthor = true }: P
   const handle = mine ? profile.handle : review.authorHandle;
   const avatar = mine ? profile.avatarUri : (review.authorAvatar ?? null);
 
-  const masked = review.spoiler && hideSpoilers && !revealed;
+  const shield = useShield(review);
+  const masked = (shield || (review.spoiler && hideSpoilers)) && !revealed;
   const episodeLabel =
     review.season !== null && review.episode !== null
       ? formatEpisodeCode(review.season, review.episode)
@@ -97,11 +99,7 @@ export function ReviewCard({ review, hideSpoilers = true, showAuthor = true }: P
   return (
     <View style={styles.card}>
       <View style={styles.top}>
-        <Pressable
-          style={styles.author}
-          onPress={openAuthor}
-          disabled={!showAuthor || !handle}
-        >
+        <Pressable style={styles.author} onPress={openAuthor} disabled={!showAuthor || !handle}>
           {showAuthor && <Avatar name={name} uri={avatar} size={34} />}
           <View style={styles.who}>
             {showAuthor && <AppText variant="title">{name}</AppText>}

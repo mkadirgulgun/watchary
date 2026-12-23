@@ -1,178 +1,209 @@
 import { useEffect } from "react";
-
+import { AppState } from "react-native";
 import { useAuth } from "./auth-store";
 import { ensureProfile, reviewToRow } from "./community";
-import { supabase } from "./supabase";
+import { changes, hasGuestData, Library, normalize, reconcile, snapshot } from "./merge";
 import { activityToRow, loadFollowing } from "./social";
-import { Activity, Review, useStore } from "./store";
+import { initialState, useHydrated, useStore } from "./store";
+import { supabase } from "./supabase";
 
-const PUSH_DELAY_MS = 1500;
-
-/** Depodaki veriyi (fonksiyonlar ve cihaza özel alanlar hariç) buluta gidecek hâle getirir. */
-function snapshot(): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(useStore.getState())) {
-    if (typeof v === "function" || k === "ownerId") continue;
-    out[k] = v;
-  }
-  return out;
+let flush: (() => Promise<boolean>) | undefined;
+let mergeGuest: (() => void) | undefined;
+export const flushCloudSync = () => flush?.() ?? Promise.resolve(false);
+export const acceptGuest = () => mergeGuest?.();
+export async function cancelGuest() {
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) console.warn("Çıkış yapılamadı", error.message);
 }
 
-let pendingFlush: (() => Promise<void>) | null = null;
-let suspended = false;
-
-/** Bekleyen değişiklik varsa hemen buluta yazar (çıkış yapmadan önce çağrılır). */
-export async function flushCloudSync(): Promise<void> {
-  await pendingFlush?.();
+async function publish(uid: string, from: Library, to: Library) {
+  const before = from.reviews.filter((r) => !r.private);
+  const after = to.reviews.filter((r) => !r.private);
+  const oldIds = new Set(before.map((r) => r.id));
+  const newIds = new Set(after.map((r) => r.id));
+  const added = after.filter((r) => !oldIds.has(r.id));
+  const removed = before.filter((r) => !newIds.has(r.id)).map((r) => r.id);
+  if (added.length)
+    await supabase
+      .from("reviews")
+      .upsert(
+        added.map((r) => reviewToRow(r, uid)),
+        { ignoreDuplicates: true },
+      )
+      .throwOnError();
+  if (removed.length)
+    await supabase.from("reviews").delete().eq("user_id", uid).in("id", removed).throwOnError();
+  const acts = to.activity.filter(
+    (a) => a.kind !== "review" && !a.private && !from.activity.some((b) => a.id === b.id),
+  );
+  const gone = from.activity
+    .filter((a) => a.kind !== "review" && !to.activity.some((b) => a.id === b.id))
+    .map((a) => a.id);
+  if (acts.length)
+    await supabase
+      .from("activities")
+      .upsert(
+        acts.map((a) => activityToRow(a, uid)),
+        { ignoreDuplicates: true },
+      )
+      .throwOnError();
+  if (gone.length)
+    await supabase.from("activities").delete().eq("user_id", uid).in("id", gone).throwOnError();
 }
 
-/** Çıkış sırasında cihazı temizlerken buluttaki verinin silinmemesi için senkronu durdurur. */
-export function suspendCloudSync(): void {
-  suspended = true;
+let patchAvailable = true;
+async function save(uid: string, remote: Library, next: Library, stamp?: string) {
+  if (!stamp) {
+    await supabase.from("library").insert({ user_id: uid, data: next }).throwOnError();
+    return;
+  }
+  const ops = changes(remote, next);
+  if (!ops.length) return;
+  if (patchAvailable) {
+    const { data, error } = await supabase.rpc("patch_library", { expected: stamp, ops });
+    if (!error && data === true) return;
+    if (error?.code !== "PGRST202") throw error ?? new Error("Kayıt değişti");
+    patchAvailable = false;
+  }
+  await supabase
+    .from("library")
+    .update({ data: next, updated_at: new Date().toISOString() })
+    .eq("user_id", uid)
+    .eq("updated_at", stamp)
+    .select("user_id")
+    .single()
+    .throwOnError();
 }
 
-/** Yeni eklenen yorumları yazar, silinenleri buluttan kaldırır. */
-async function syncReviewChanges(uid: string, prev: Review[], cur: Review[]) {
-  const prevIds = new Set(prev.map((r) => r.id));
-  const curIds = new Set(cur.map((r) => r.id));
-  const added = cur.filter((r) => !prevIds.has(r.id));
-  const removed = prev.filter((r) => !curIds.has(r.id)).map((r) => r.id);
-  if (added.length > 0) {
-    const { error } = await supabase.from("reviews").upsert(added.map((r) => reviewToRow(r, uid)));
-    if (error) console.warn("Yorum yazılamadı:", error.message);
-  }
-  if (removed.length > 0) {
-    const { error } = await supabase.from("reviews").delete().eq("user_id", uid).in("id", removed);
-    if (error) console.warn("Yorum silinemedi:", error.message);
-  }
-}
-
-/** Yeni aktiviteleri (izledi, bölüm izledi, puanladı) yazar, silinenleri kaldırır. */
-async function syncActivityChanges(uid: string, prev: Activity[], cur: Activity[]) {
-  const prevIds = new Set(prev.map((a) => a.id));
-  const curIds = new Set(cur.map((a) => a.id));
-  // İncelemeler zaten reviews tablosunda; aktivite olarak ayrıca yazılmaz.
-  const added = cur.filter((a) => !prevIds.has(a.id) && a.kind !== "review");
-  const removed = prev.filter((a) => !curIds.has(a.id) && a.kind !== "review").map((a) => a.id);
-  if (added.length > 0) {
-    const { error } = await supabase.from("activities").upsert(added.map((a) => activityToRow(a, uid)));
-    if (error) console.warn("Aktivite yazılamadı:", error.message);
-  }
-  if (removed.length > 0) {
-    const { error } = await supabase.from("activities").delete().eq("user_id", uid).in("id", removed);
-    if (error) console.warn("Aktivite silinemedi:", error.message);
-  }
-}
-
-/**
- * Giriş yapılınca buluttaki kütüphaneyi çeker, sonra yerel değişiklikleri
- * kısa bir gecikmeyle buluta yazar. Bulut okunamazsa yazma kapalı kalır,
- * böylece boş veri buluttakini ezmez.
- */
 export function useCloudSync() {
-  const uid = useAuth((s) => s.session?.user.id ?? null);
-
+  const uid = useAuth((s) => s.session?.user.id);
+  const hydrated = useHydrated();
   useEffect(() => {
-    if (!uid) {
-      useAuth.setState({ synced: false });
+    if (!uid || !hydrated) return;
+    let closed = false,
+      applying = false,
+      initialized = false;
+    const current = () => !closed && useAuth.getState().session?.user.id === uid;
+    let timer: ReturnType<typeof setTimeout>;
+    let flight: Promise<boolean> | undefined;
+    let version = 0,
+      attempts = 0;
+    const start = useStore.getState();
+    if (start.ownerId && start.ownerId !== uid) {
+      useAuth.setState({ connection: "other" });
       return;
     }
-    suspended = false;
-    let cancelled = false;
-    let ready = false;
-    let applying = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let dirty = false;
-
-    const push = async () => {
-      if (!ready || !dirty || suspended) return;
-      dirty = false;
+    let allowed = !!start.ownerId || !hasGuestData(snapshot(start));
+    const schedule = (ms: number) => {
       clearTimeout(timer);
-      const { error } = await supabase
-        .from("library")
-        .upsert({ user_id: uid, data: snapshot(), updated_at: new Date().toISOString() });
-      if (error) {
-        dirty = true;
-        console.warn("Bulut kaydı başarısız:", error.message);
-      }
+      timer = setTimeout(() => void run(), ms);
     };
-    pendingFlush = push;
-
-    const unsubscribe = useStore.subscribe((state, prevState) => {
-      if (!ready || applying || cancelled || suspended) return;
-      if (state.reviews !== prevState.reviews) {
-        void syncReviewChanges(uid, prevState.reviews, state.reviews);
-      }
-      if (state.activity !== prevState.activity) {
-        void syncActivityChanges(uid, prevState.activity, state.activity);
-      }
-      dirty = true;
-      clearTimeout(timer);
-      timer = setTimeout(push, PUSH_DELAY_MS);
-    });
-
-    (async () => {
-      useAuth.setState({ synced: false });
-      const local = useStore.getState();
-      // Cihazda başka bir hesabın verisi kaldıysa temizle.
-      if (local.ownerId && local.ownerId !== uid) local.resetAll();
-
-      const { data, error } = await supabase
-        .from("library")
-        .select("data")
-        .eq("user_id", uid)
-        .maybeSingle();
-      if (cancelled) return;
-
-      if (error) {
-        console.warn("Bulut okunamadı:", error.message);
+    const cycle = async () => {
+      if (!current() || !allowed) return false;
+      useAuth.setState({ connection: "waiting" });
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        const { data } = await Promise.resolve(
+          supabase
+            .from("library")
+            .select("data,updated_at")
+            .eq("user_id", uid)
+            .abortSignal(controller.signal)
+            .maybeSingle()
+            .throwOnError(),
+        ).finally(() => clearTimeout(timeout));
+        if (!current()) return false;
+        const state = useStore.getState();
+        const base: Library | null = state.baseline ? JSON.parse(state.baseline) : null;
+        const remote = normalize(data?.data ?? {});
+        const local = snapshot(state);
+        const next = data ? reconcile(base, local, remote) : { ...local };
+        if (!state.ownerId) {
+          const guestIds = new Set(local.reviews.map((r) => r.id));
+          next.reviews = next.reviews.map((r) => (guestIds.has(r.id) ? { ...r, private: true } : r));
+          next.activity = [
+            ...local.activity,
+            ...remote.activity.filter((r) => !local.activity.some((l) => l.id === r.id)),
+          ].slice(0, 300);
+          if (!base)
+            next.activity = next.activity.map((a) =>
+              local.activity.some((l) => a.id === l.id) ? { ...a, private: true } : a,
+            );
+        }
+        applying = true;
+        useStore.setState({ ...next, ownerId: uid, baseline: JSON.stringify(base ?? remote) });
+        applying = false;
         useAuth.setState({ synced: true });
-        return;
+        const v = version;
+        if (!initialized) {
+          await ensureProfile(uid);
+          if (!current()) return false;
+          void loadFollowing().catch(() => {});
+          initialized = true;
+        }
+        await save(uid, remote, next, data?.updated_at);
+        if (!current()) return false;
+        await publish(uid, base ?? remote, next);
+        if (!current()) return false;
+        applying = true;
+        useStore.setState({ baseline: JSON.stringify(next) });
+        applying = false;
+        attempts = 0;
+        if (v !== version) {
+          schedule(1000);
+          return false;
+        }
+        useAuth.setState({ connection: "saved" });
+        return true;
+      } catch {
+        if (current()) {
+          applying = false;
+          useAuth.setState({ connection: "offline", synced: true });
+          schedule(Math.min(60000, 3000 * 2 ** attempts++));
+        }
+        return false;
       }
-
-      applying = true;
-      const remote = data?.data as Record<string, unknown> | undefined;
-      if (remote && Object.keys(remote).length > 0) {
-        useStore.setState({ ...remote, ownerId: uid });
-      } else {
-        // Bulutta kayıt yok: cihazdaki veri bu hesaba aittir ve yüklenir.
-        useStore.setState({ ownerId: uid });
-        ready = true;
-        dirty = true;
-        await push();
-      }
-
-      // Herkese açık profil ve yorumlar (eski kayıtlar dahil) yoksa oluşturulur.
-      await ensureProfile(uid);
-      const mine = useStore.getState().reviews;
-      if (mine.length > 0) {
-        const { error: backfillError } = await supabase
-          .from("reviews")
-          .upsert(mine.map((r) => reviewToRow(r, uid)), { onConflict: "id", ignoreDuplicates: true });
-        if (backfillError) console.warn("Yorumlar yüklenemedi:", backfillError.message);
-      }
-
-      // Son aktivitelerin kopyası (takipçiler akışta görsün) ve takip listesi
-      const recent = useStore.getState().activity.filter((a) => a.kind !== "review").slice(0, 40);
-      if (recent.length > 0) {
-        const { error: actError } = await supabase
-          .from("activities")
-          .upsert(recent.map((a) => activityToRow(a, uid)), { onConflict: "id", ignoreDuplicates: true });
-        if (actError) console.warn("Aktiviteler yüklenemedi:", actError.message);
-      }
-      await loadFollowing();
-      if (cancelled) return;
-
-      applying = false;
-      ready = true;
-      useAuth.setState({ synced: true });
-    })();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      unsubscribe();
-      pendingFlush = null;
     };
-  }, [uid]);
+    function run(): Promise<boolean> {
+      clearTimeout(timer);
+      return (flight ??= cycle().finally(() => {
+        flight = undefined;
+      }));
+    }
+    flush = async () => {
+      if (flight) await flight;
+      if (!current()) return false;
+      if (useAuth.getState().connection === "saved") return true;
+      return run();
+    };
+    const unsub = useStore.subscribe(() => {
+      if (!current() || applying) return;
+      version++;
+      useAuth.setState({ connection: "waiting" });
+      schedule(1500);
+    });
+    const sub = AppState.addEventListener("change", (s) => {
+      if (current() && allowed && (s === "active" || useAuth.getState().connection !== "saved"))
+        void run();
+    });
+    mergeGuest = () => {
+      allowed = true;
+      void run();
+    };
+    if (allowed) void run();
+    else useAuth.setState({ connection: "merge" });
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      unsub();
+      sub.remove();
+      flush = undefined;
+      mergeGuest = undefined;
+    };
+  }, [uid, hydrated]);
+}
+
+export function clearLocalAccount() {
+  useStore.setState({ ...initialState });
 }

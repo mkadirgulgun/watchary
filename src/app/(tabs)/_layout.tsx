@@ -65,7 +65,12 @@ export default function TabsLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
         },
-        sceneStyle: { backgroundColor: colors.background },
+        sceneStyle: {
+          backgroundColor: colors.background,
+          ...(Platform.OS === "web"
+            ? { width: "100%" as const, maxWidth: 1180, alignSelf: "center" as const }
+            : {}),
+        },
       }}
     >
       <Tabs.Screen
@@ -91,7 +96,12 @@ export default function TabsLayout() {
         options={{
           title: "Sıradaki",
           tabBarIcon: ({ focused, size }) => (
-            <TabIcon name="play-forward-outline" focusedName="play-forward" focused={focused} size={size} />
+            <TabIcon
+              name="play-forward-outline"
+              focusedName="play-forward"
+              focused={focused}
+              size={size}
+            />
           ),
         }}
       />

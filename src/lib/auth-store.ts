@@ -9,13 +9,19 @@ type AuthState = {
   ready: boolean;
   /** Giriş yapıldıysa, buluttaki veri çekilene kadar false */
   synced: boolean;
+  connection?: "waiting" | "saved" | "offline" | "merge" | "other";
 };
 
 export const useAuth = create<AuthState>(() => ({ session: null, ready: false, synced: false }));
 
 supabase.auth.getSession().then(({ data }) => {
-  useAuth.setState({ session: data.session, ready: true });
+  if (!useAuth.getState().ready) useAuth.setState({ session: data.session, ready: true });
 });
 supabase.auth.onAuthStateChange((_event, session) => {
-  useAuth.setState({ session, ready: true });
+  const changed = useAuth.getState().session?.user.id !== session?.user.id;
+  useAuth.setState({
+    session,
+    ready: true,
+    ...(changed ? { synced: false, connection: undefined } : {}),
+  });
 });

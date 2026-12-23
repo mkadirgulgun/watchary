@@ -1,3 +1,4 @@
+import { FriendTools } from "@/components/friend-tools";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -136,6 +137,16 @@ export default function UserProfileScreen() {
               </AppText>
             )}
           </View>
+          {me && !isMe && (
+            <FriendTools
+              key={p.id}
+              me={me}
+              peer={p.id}
+              handle={p.handle}
+              following={following}
+              reviews={reviews.data ?? []}
+            />
+          )}
 
           <AppText variant="headline">İncelemeleri</AppText>
           {reviews.loading && !reviews.data && <Loading />}

@@ -29,7 +29,12 @@ export function clearNotifications() {
 }
 
 type ProfileJoin = { id: string; handle: string; name: string; avatar_url: string | null } | null;
-type ReviewJoin = { user_id: string; media_title: string; season: number | null; episode: number | null } | null;
+type ReviewJoin = {
+  user_id: string;
+  media_title: string;
+  season: number | null;
+  episode: number | null;
+} | null;
 
 const actorOf = (p: ProfileJoin, fallbackId: string) => ({
   id: p?.id ?? fallbackId,
@@ -65,13 +70,16 @@ export async function refreshNotifications(): Promise<void> {
       .limit(30),
     supabase
       .from("review_comments")
-      .select(`id, created_at, review_id, user_id, text, p:profiles(${PROFILE}), reviews!inner(${REVIEW})`)
+      .select(
+        `id, created_at, review_id, user_id, text, p:profiles(${PROFILE}), reviews!inner(${REVIEW})`,
+      )
       .eq("reviews.user_id", uid)
       .neq("user_id", uid)
       .order("created_at", { ascending: false })
       .limit(30),
   ]);
 
+  if (useAuth.getState().session?.user.id !== uid) return;
   // Hepsi başarısızsa (ör. tablolar yoksa) mevcut liste korunur
   if (follows.error && likes.error && comments.error) {
     console.warn("Bildirimler okunamadı:", follows.error.message);
@@ -80,7 +88,11 @@ export async function refreshNotifications(): Promise<void> {
 
   const items: NotificationItem[] = [];
 
-  for (const f of (follows.data ?? []) as unknown as { created_at: string; follower_id: string; p: ProfileJoin }[]) {
+  for (const f of (follows.data ?? []) as unknown as {
+    created_at: string;
+    follower_id: string;
+    p: ProfileJoin;
+  }[]) {
     items.push({
       id: `f:${f.follower_id}`,
       kind: "follow",
@@ -145,7 +157,10 @@ export function useNotificationPolling() {
   const uid = useAuth((s) => s.session?.user.id ?? null);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid) {
+      clearNotifications();
+      return;
+    }
     void refreshNotifications();
     const timer = setInterval(() => void refreshNotifications(), 60_000);
     const sub = AppState.addEventListener("change", (state) => {

@@ -25,6 +25,8 @@
     },
     "plugins": [
       "expo-router",
+      "expo-notifications",
+      "expo-sharing",
       [
         "expo-splash-screen",
         {

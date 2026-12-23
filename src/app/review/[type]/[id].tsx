@@ -1,3 +1,4 @@
+import { useAuth } from "@/lib/auth-store";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -18,13 +19,7 @@ import { Button } from "@/components/button";
 import { StarRating } from "@/components/star-rating";
 import { ErrorState, Loading } from "@/components/states";
 import { colors, fonts, radius, spacing, noOutline } from "@/constants/theme";
-import {
-  addDays,
-  formatEpisodeCode,
-  formatLongDate,
-  formatRuntime,
-  todayISO,
-} from "@/lib/format";
+import { addDays, formatEpisodeCode, formatLongDate, formatRuntime, todayISO } from "@/lib/format";
 import { openEpisode } from "@/lib/nav";
 import { useStore } from "@/lib/store";
 import { getDetails, sized } from "@/lib/tmdb";
@@ -55,9 +50,7 @@ export default function ReviewModal() {
     isEpisode ? !!s.episodes[`${type}:${id}`]?.[episodeKey(season, episode)] : false,
   );
 
-  const showEpisodeCount = useStore(
-    (s) => Object.keys(s.episodes[`${type}:${id}`] ?? {}).length,
-  );
+  const showEpisodeCount = useStore((s) => Object.keys(s.episodes[`${type}:${id}`] ?? {}).length);
   // İzlemediğin yapıma puan verip yorum yazamazsın.
   const eligible = isEpisode
     ? alreadyWatchedEp
@@ -65,9 +58,14 @@ export default function ReviewModal() {
       ? !!existing?.watched
       : showEpisodeCount > 0 || !!existing?.watched;
 
-  const [rating, setRating] = useState<number>(existing?.rating ?? 0);
-  const [liked, setLiked] = useState(existing?.favorite ?? false);
+  const epRating = useStore((s) =>
+    isEpisode ? s.episodeNotes["tv:" + id]?.[episodeKey(season, episode)]?.rating : null,
+  );
+  const [rating, setRating] = useState<number>((isEpisode ? epRating : existing?.rating) ?? 0);
+  const [liked, setLiked] = useState(!isEpisode && !!existing?.favorite);
   const [text, setText] = useState("");
+  const signedIn = useAuth((s) => !!s.session);
+  const [onlyMe, setOnlyMe] = useState(!signedIn);
   const [spoiler, setSpoiler] = useState(false);
   const [rewatch, setRewatch] = useState(false);
   const [date, setDate] = useState(todayISO());
@@ -87,6 +85,7 @@ export default function ReviewModal() {
       ref: data,
       rating: rating || null,
       text: text.trim(),
+      private: onlyMe,
       spoiler,
       liked,
       rewatch,
@@ -104,10 +103,7 @@ export default function ReviewModal() {
   const today = todayISO();
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={styles.top}>
         <Pressable onPress={close} hitSlop={10}>
           <AppText variant="body" color={colors.textSecondary}>
@@ -148,7 +144,11 @@ export default function ReviewModal() {
           <View style={styles.media}>
             <View style={styles.poster}>
               {data.posterUrl && (
-                <Image source={{ uri: sized(data.posterUrl, "w154") ?? data.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <Image
+                  source={{ uri: sized(data.posterUrl, "w154") ?? data.posterUrl }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                />
               )}
             </View>
             <View style={{ flex: 1, gap: 2 }}>
@@ -158,9 +158,7 @@ export default function ReviewModal() {
               <AppText variant="headline" numberOfLines={2}>
                 {data.title}
               </AppText>
-              {isEpisode && (
-                <AppText variant="bodySmall">{formatEpisodeCode(season, episode)}</AppText>
-              )}
+              {isEpisode && <AppText variant="bodySmall">{formatEpisodeCode(season, episode)}</AppText>}
               <AppText variant="caption">
                 {[formatRuntime(data.runtime), data.genres.slice(0, 2).join(", ")]
                   .filter(Boolean)
@@ -246,7 +244,9 @@ export default function ReviewModal() {
             <View style={styles.cardRow}>
               <View style={styles.inline}>
                 <Ionicons name="checkmark-circle-outline" size={14} color={colors.textSecondary} />
-                <AppText variant="caption">Cihazında saklanır</AppText>
+                <AppText variant="caption">
+                  {!signedIn ? "Cihazında saklanır" : onlyMe ? "Sadece ben" : "Topluluk"}
+                </AppText>
               </View>
               <AppText variant="caption">
                 {text.length} / {MAX}
@@ -255,6 +255,12 @@ export default function ReviewModal() {
           </View>
 
           <View style={styles.card}>
+            {signedIn && (
+              <View style={styles.cardRow}>
+                <AppText variant="label">Sadece ben görebileyim</AppText>
+                <Switch value={onlyMe} onValueChange={setOnlyMe} />
+              </View>
+            )}
             <View style={styles.cardRow}>
               <View style={{ flex: 1 }}>
                 <AppText variant="label">Spoiler içeriyor</AppText>
@@ -317,7 +323,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.sm,
   },
-  cardRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  cardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
   twoCol: { flexDirection: "row", gap: spacing.md },
   flex: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.xs + 2 },

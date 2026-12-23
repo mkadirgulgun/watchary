@@ -1,3 +1,4 @@
+import { statusOf, statuses, Tracking } from "@/lib/tracking";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
@@ -23,7 +24,7 @@ import { openList, openMedia, openSearch } from "@/lib/nav";
 import { Entry, useStore } from "@/lib/store";
 import { sized } from "@/lib/tmdb";
 
-type Tab = "watchlist" | "watched" | "favorites" | "lists";
+type Tab = "watchlist" | "watched" | "favorites" | "lists" | "series";
 type TypeFilter = "all" | "movie" | "tv";
 type Sort = "recent" | "rating" | "title";
 
@@ -46,12 +47,16 @@ export default function MyListScreen() {
 
   const [tab, setTab] = useState<Tab>("watchlist");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [status, setStatus] = useState<Tracking>();
   const [sort, setSort] = useState<Sort>("recent");
   const [grid, setGrid] = useState(true);
   const [newName, setNewName] = useState("");
 
   const { width } = useWindowDimensions();
-  const cardWidth = Math.floor((Math.min(width, 720) - spacing.lg * 2 - spacing.md * 2) / 3);
+  const columns = width >= 1000 ? 6 : width >= 720 ? 5 : 3;
+  const cardWidth = Math.floor(
+    (Math.min(width, 1180) - spacing.lg * 2 - spacing.md * (columns - 1)) / columns,
+  );
 
   const all = useMemo(() => Object.values(entries), [entries]);
 
@@ -59,26 +64,33 @@ export default function MyListScreen() {
 
   const byTab = useMemo(() => {
     const watchlist = all.filter((e) => e.watchlist);
-    const watched = all.filter(
-      (e) => e.watched || (e.ref.type === "tv" && hasEpisodes(e)),
-    );
+    const watched = all.filter((e) => e.watched || (e.ref.type === "tv" && hasEpisodes(e)));
     const favorites = all.filter((e) => e.favorite);
-    return { watchlist, watched, favorites };
+    return {
+      watchlist,
+      watched,
+      favorites,
+      series: all.filter(
+        (e) =>
+          e.ref.type === "tv" &&
+          statusOf(e, episodes[e.ref.key]) &&
+          (!status || statusOf(e, episodes[e.ref.key]) === status),
+      ),
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, episodes]);
+  }, [all, episodes, status]);
 
-  const base = useMemo(
-    () => (tab === "lists" ? [] : byTab[tab]),
-    [tab, byTab],
-  );
+  const base = useMemo(() => (tab === "lists" ? [] : byTab[tab]), [tab, byTab]);
   const visible = useMemo(() => {
-    const list = base.filter((e) => typeFilter === "all" || e.ref.type === typeFilter);
+    const list = base.filter(
+      (e) => tab === "series" || typeFilter === "all" || e.ref.type === typeFilter,
+    );
     const when = (e: Entry) => e.watchedAt ?? e.addedAt;
     if (sort === "recent") list.sort((a, b) => when(b) - when(a));
     if (sort === "rating") list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     if (sort === "title") list.sort((a, b) => a.ref.title.localeCompare(b.ref.title, "tr"));
     return list;
-  }, [base, typeFilter, sort]);
+  }, [base, typeFilter, sort, tab]);
 
   const movieCount = base.filter((e) => e.ref.type === "movie").length;
   const showCount = base.filter((e) => e.ref.type === "tv").length;
@@ -104,18 +116,71 @@ export default function MyListScreen() {
   const header = (
     <View style={styles.header}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        <Chip label="İzleme Listesi" count={byTab.watchlist.length} active={tab === "watchlist"} onPress={() => setTab("watchlist")} />
-        <Chip label="İzlenenler" count={byTab.watched.length} active={tab === "watched"} onPress={() => setTab("watched")} />
-        <Chip label="Favoriler" count={byTab.favorites.length} active={tab === "favorites"} onPress={() => setTab("favorites")} />
-        <Chip label="Listelerim" count={lists.length} active={tab === "lists"} onPress={() => setTab("lists")} />
+        <Chip
+          label="İzleme Listesi"
+          count={byTab.watchlist.length}
+          active={tab === "watchlist"}
+          onPress={() => setTab("watchlist")}
+        />
+        <Chip label="Dizilerim" active={tab === "series"} onPress={() => setTab("series")} />
+        <Chip
+          label="İzlenenler"
+          count={byTab.watched.length}
+          active={tab === "watched"}
+          onPress={() => setTab("watched")}
+        />
+        <Chip
+          label="Favoriler"
+          count={byTab.favorites.length}
+          active={tab === "favorites"}
+          onPress={() => setTab("favorites")}
+        />
+        <Chip
+          label="Listelerim"
+          count={lists.length}
+          active={tab === "lists"}
+          onPress={() => setTab("lists")}
+        />
       </ScrollView>
 
-      {tab !== "lists" && (
+      {tab === "series" && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
+          <Chip label="Hepsi" active={!status} onPress={() => setStatus(undefined)} />
+          {(Object.keys(statuses) as Tracking[]).map((k) => (
+            <Chip key={k} active={status === k} label={statuses[k]} onPress={() => setStatus(k)} />
+          ))}
+        </ScrollView>
+      )}
+      {tab !== "lists" && tab !== "series" && (
         <View style={styles.toolbar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flex: 1 }}>
-            <Chip label="Hepsi" count={base.length} active={typeFilter === "all"} onPress={() => setTypeFilter("all")} />
-            <Chip label="Filmler" count={movieCount} active={typeFilter === "movie"} onPress={() => setTypeFilter("movie")} />
-            <Chip label="Diziler" count={showCount} active={typeFilter === "tv"} onPress={() => setTypeFilter("tv")} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            style={{ flex: 1 }}
+          >
+            <Chip
+              label="Hepsi"
+              count={base.length}
+              active={typeFilter === "all"}
+              onPress={() => setTypeFilter("all")}
+            />
+            <Chip
+              label="Filmler"
+              count={movieCount}
+              active={typeFilter === "movie"}
+              onPress={() => setTypeFilter("movie")}
+            />
+            <Chip
+              label="Diziler"
+              count={showCount}
+              active={typeFilter === "tv"}
+              onPress={() => setTypeFilter("tv")}
+            />
           </ScrollView>
         </View>
       )}
@@ -129,7 +194,10 @@ export default function MyListScreen() {
             <Pressable onPress={() => setGrid(true)} style={[styles.toggleBtn, grid && styles.toggleOn]}>
               <Ionicons name="grid" size={16} color={grid ? colors.primary : colors.textSecondary} />
             </Pressable>
-            <Pressable onPress={() => setGrid(false)} style={[styles.toggleBtn, !grid && styles.toggleOn]}>
+            <Pressable
+              onPress={() => setGrid(false)}
+              style={[styles.toggleBtn, !grid && styles.toggleOn]}
+            >
               <Ionicons name="list" size={18} color={!grid ? colors.primary : colors.textSecondary} />
             </Pressable>
           </View>
@@ -197,7 +265,11 @@ export default function MyListScreen() {
                 {l.items.slice(0, 3).map((m) => (
                   <View key={m.key} style={styles.collageItem}>
                     {m.posterUrl && (
-                      <Image source={{ uri: sized(m.posterUrl, "w154") ?? m.posterUrl }} style={styles.fill} contentFit="cover" />
+                      <Image
+                        source={{ uri: sized(m.posterUrl, "w154") ?? m.posterUrl }}
+                        style={styles.fill}
+                        contentFit="cover"
+                      />
                     )}
                   </View>
                 ))}
@@ -215,9 +287,9 @@ export default function MyListScreen() {
         </ScrollView>
       ) : (
         <FlatList
-          key={grid ? "grid" : "list"}
+          key={grid ? "grid" + columns : "list"}
           data={visible}
-          numColumns={grid ? 3 : 1}
+          numColumns={grid ? columns : 1}
           keyExtractor={(e) => e.ref.key}
           ListHeaderComponent={header}
           ListFooterComponent={footer}
@@ -246,7 +318,11 @@ export default function MyListScreen() {
               <Pressable style={styles.row} onPress={() => openMedia(e.ref.type, e.ref.id)}>
                 <View style={styles.rowPoster}>
                   {e.ref.posterUrl && (
-                    <Image source={{ uri: sized(e.ref.posterUrl, "w154") ?? e.ref.posterUrl }} style={styles.fill} contentFit="cover" />
+                    <Image
+                      source={{ uri: sized(e.ref.posterUrl, "w154") ?? e.ref.posterUrl }}
+                      style={styles.fill}
+                      contentFit="cover"
+                    />
                   )}
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>

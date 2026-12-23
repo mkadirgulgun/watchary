@@ -1,12 +1,18 @@
+import { compact, restore } from "./storage-delta";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { isTracked, Tracking } from "./tracking";
+import { parseISO } from "./format";
 import { EpisodeNote, episodeKey, MediaRef, slim } from "./types";
 
 export type Entry = {
   ref: MediaRef;
+  status?: Tracking;
+  previousRuns?: { dates: Record<string, number>; durations: Record<string, number> }[];
+  watchDates?: number[];
   watchlist: boolean;
   watched: boolean;
   favorite: boolean;
@@ -21,6 +27,7 @@ export type Review = {
   ref: MediaRef;
   rating: number | null;
   text: string;
+  private?: boolean;
   spoiler: boolean;
   liked: boolean;
   rewatch: boolean;
@@ -36,6 +43,7 @@ export type Review = {
 };
 
 export type Activity = {
+  private?: boolean;
   id: string;
   kind: "watched" | "episode" | "review" | "rated";
   ref: MediaRef;
@@ -68,7 +76,19 @@ export type Profile = {
   coverUri: string | null;
 };
 
-type State = {
+export type State = {
+  durations: Record<string, Record<string, number>>;
+  news: { releases: boolean; actors: boolean; suggestions: boolean; seasons: boolean; finales: boolean };
+  preferences: {
+    spoilers: boolean;
+    platforms: string[];
+    goal: number;
+    pins: string[];
+    episodes: boolean;
+    movies: boolean;
+    hour: number;
+  };
+  baseline: string | null;
   entries: Record<string, Entry>;
   /** showKey -> { "1x3": zamanDamgası } */
   episodes: Record<string, Record<string, number>>;
@@ -78,6 +98,7 @@ type State = {
   activity: Activity[];
   lists: CustomList[];
   reminders: Record<string, true>;
+  alertDates: Record<string, { title: string; date: string; kind: "episode" | "movie" }>;
   likes: Record<string, true>;
   /** gönderi kimliği -> kullanıcının o gönderiye yazdığı yorumlar */
   comments: Record<string, PostComment[]>;
@@ -91,6 +112,9 @@ type State = {
 };
 
 type Actions = {
+  setStatus: (ref: MediaRef, status: Tracking) => void;
+  setNews: (patch: Partial<State["news"]>) => void;
+  configure: (patch: Partial<State["preferences"]>) => void;
   addComment: (postId: string, text: string) => void;
   deleteComment: (postId: string, commentId: string) => void;
   setEpisodeNote: (
@@ -106,15 +130,10 @@ type Actions = {
   toggleFavorite: (ref: MediaRef) => void;
   setRating: (ref: MediaRef, rating: number | null) => void;
   setRuntime: (ref: MediaRef, runtime: number | null) => void;
-  toggleEpisode: (
-    show: MediaRef,
-    season: number,
-    episode: number,
-    runtime?: number | null,
-  ) => void;
+  toggleEpisode: (show: MediaRef, season: number, episode: number, runtime?: number | null) => void;
   setEpisodes: (
     show: MediaRef,
-    eps: { season: number; episode: number }[],
+    eps: { season: number; episode: number; runtime?: number | null }[],
     watched: boolean,
     runtime?: number | null,
   ) => void;
@@ -124,18 +143,30 @@ type Actions = {
   addToList: (listId: string, ref: MediaRef) => void;
   removeFromList: (listId: string, key: string) => void;
   deleteList: (listId: string) => void;
-  toggleReminder: (id: string) => void;
+  toggleReminder: (id: string, info?: State["alertDates"][string]) => void;
   toggleLike: (id: string) => void;
   updateProfile: (patch: Partial<Profile>) => void;
   setOnboarded: (value: boolean) => void;
   markNotificationsSeen: () => void;
   importMovies: (
-    items: { ref: MediaRef; rating: number | null; watchedAt: number }[],
+    items: { ref: MediaRef; rating: number | null; watchedAt: number; watchDates?: number[] }[],
   ) => number;
   resetAll: () => void;
 };
 
-const initialState: State = {
+export const initialState: State = {
+  baseline: null,
+  durations: {},
+  news: { releases: false, actors: false, suggestions: true, seasons: false, finales: false },
+  preferences: {
+    spoilers: true,
+    platforms: [],
+    goal: 24,
+    pins: [],
+    episodes: true,
+    movies: true,
+    hour: 19,
+  },
   entries: {},
   episodes: {},
   episodeNotes: {},
@@ -143,6 +174,7 @@ const initialState: State = {
   activity: [],
   lists: [],
   reminders: {},
+  alertDates: {},
   likes: {},
   comments: {},
   profile: {
@@ -194,6 +226,40 @@ export const useStore = create<State & Actions>()(
 
       return {
         ...initialState,
+
+        setNews: (patch) => set((s) => ({ news: { ...s.news, ...patch } })),
+        configure: (patch) => set((s) => ({ preferences: { ...s.preferences, ...patch } })),
+        setStatus: (ref, status) => {
+          const cur = get().entries[ref.key];
+          const restart = status === "rewatch" && cur?.status !== "rewatch";
+          const dates = get().episodes[ref.key] ?? {};
+          const durations = get().durations[ref.key] ?? {};
+          const previousRuns = cur?.previousRuns ?? [];
+          if (["paused", "completed", "dropped"].includes(status)) {
+            const alerts = { ...get().alertDates },
+              reminders = { ...get().reminders };
+            for (const id of Object.keys(reminders))
+              if (id.startsWith(ref.key + ":")) {
+                delete alerts[id];
+                delete reminders[id];
+              }
+            set({ alertDates: alerts, reminders });
+          }
+          patchEntry(ref, {
+            status,
+            watched: status === "completed",
+            watchlist: ["active", "planned", "rewatch"].includes(status),
+            previousRuns:
+              restart && Object.keys(dates).length
+                ? [...previousRuns, { dates, durations }]
+                : previousRuns,
+          });
+          if (restart)
+            set((s) => ({
+              episodes: { ...s.episodes, [ref.key]: {} },
+              durations: { ...s.durations, [ref.key]: {} },
+            }));
+        },
 
         addComment: (postId, text) => {
           const clean = text.trim();
@@ -249,7 +315,14 @@ export const useStore = create<State & Actions>()(
 
         toggleWatchlist: (ref) => {
           const cur = get().entries[ref.key];
-          patchEntry(ref, { watchlist: !cur?.watchlist });
+          if (ref.type === "tv") {
+            const eps = get().episodes[ref.key];
+            const started = Object.keys(eps ?? {}).length > 0;
+            get().setStatus(
+              ref,
+              cur && isTracked(cur, eps) ? "dropped" : started ? "active" : "planned",
+            );
+          } else patchEntry(ref, { watchlist: !cur?.watchlist });
         },
 
         toggleWatched: (ref, runtime) => {
@@ -258,6 +331,7 @@ export const useStore = create<State & Actions>()(
           patchEntry(ref, {
             watched: next,
             watchedAt: next ? Date.now() : null,
+            watchDates: next ? [Date.now()] : [],
             watchlist: next ? false : (cur?.watchlist ?? false),
             runtime: runtime ?? cur?.runtime ?? null,
           });
@@ -303,11 +377,19 @@ export const useStore = create<State & Actions>()(
           const was = ek in showEps;
           if (was) delete showEps[ek];
           else showEps[ek] = Date.now();
-          set((s) => ({ episodes: { ...s.episodes, [show.key]: showEps } }));
+          const times = { ...get().durations[show.key] };
+          if (was) delete times[ek];
+          else if (runtime) times[ek] = runtime;
+          set((s) => ({
+            episodes: { ...s.episodes, [show.key]: showEps },
+            durations: { ...s.durations, [show.key]: times },
+          }));
           const cur = get().entries[show.key];
           patchEntry(show, {
-            watchlist: cur?.watchlist ?? false,
-            runtime: runtime ?? cur?.runtime ?? null,
+            ...(!was && (!cur || cur.status === "planned" || !cur.status)
+              ? { status: "active", watchlist: true }
+              : {}),
+            runtime: cur?.runtime ?? runtime ?? null,
           });
           if (!was) {
             set((s) => ({
@@ -324,14 +406,25 @@ export const useStore = create<State & Actions>()(
         setEpisodes: (show, eps, watched, runtime) => {
           const showEps = { ...(get().episodes[show.key] ?? {}) };
           const now = Date.now();
+          const times = { ...get().durations[show.key] };
           for (const e of eps) {
             const ek = episodeKey(e.season, e.episode);
             if (watched) showEps[ek] = showEps[ek] ?? now;
             else delete showEps[ek];
+            if (!watched) delete times[ek];
+            else if (e.runtime) times[ek] = e.runtime;
           }
-          set((s) => ({ episodes: { ...s.episodes, [show.key]: showEps } }));
+          set((s) => ({
+            episodes: { ...s.episodes, [show.key]: showEps },
+            durations: { ...s.durations, [show.key]: times },
+          }));
           const cur = get().entries[show.key];
-          patchEntry(show, { runtime: runtime ?? cur?.runtime ?? null });
+          patchEntry(show, {
+            runtime: runtime ?? cur?.runtime ?? null,
+            ...(watched && (!cur?.status || cur.status === "planned")
+              ? { status: "active", watchlist: true }
+              : {}),
+          });
         },
 
         addReview: (review) => {
@@ -352,10 +445,20 @@ export const useStore = create<State & Actions>()(
             }),
           }));
           const cur = get().entries[review.ref.key];
+          if (review.season != null && review.episode != null) {
+            if (review.rating != null)
+              get().setEpisodeNote(review.ref.key, review.season, review.episode, {
+                rating: review.rating,
+              });
+            return;
+          }
           if (review.ref.type === "movie") {
+            const date = parseISO(review.watchedOn).getTime();
+            const dates = cur?.watchDates ?? (cur?.watchedAt ? [cur.watchedAt] : []);
             patchEntry(review.ref, {
               watched: true,
-              watchedAt: cur?.watchedAt ?? Date.now(),
+              watchedAt: date,
+              watchDates: review.rewatch ? [...dates, date] : [...dates.slice(0, -1), date],
               watchlist: false,
               rating: review.rating ?? cur?.rating ?? null,
               favorite: review.liked || (cur?.favorite ?? false),
@@ -368,16 +471,12 @@ export const useStore = create<State & Actions>()(
           }
         },
 
-        deleteReview: (id) =>
-          set((s) => ({ reviews: s.reviews.filter((r) => r.id !== id) })),
+        deleteReview: (id) => set((s) => ({ reviews: s.reviews.filter((r) => r.id !== id) })),
 
         createList: (name, description) => {
           const id = uid();
           set((s) => ({
-            lists: [
-              { id, name, description, items: [], createdAt: Date.now() },
-              ...s.lists,
-            ],
+            lists: [{ id, name, description, items: [], createdAt: Date.now() }, ...s.lists],
           }));
           return id;
         },
@@ -394,21 +493,22 @@ export const useStore = create<State & Actions>()(
         removeFromList: (listId, key) =>
           set((s) => ({
             lists: s.lists.map((l) =>
-              l.id === listId
-                ? { ...l, items: l.items.filter((i) => i.key !== key) }
-                : l,
+              l.id === listId ? { ...l, items: l.items.filter((i) => i.key !== key) } : l,
             ),
           })),
 
-        deleteList: (listId) =>
-          set((s) => ({ lists: s.lists.filter((l) => l.id !== listId) })),
+        deleteList: (listId) => set((s) => ({ lists: s.lists.filter((l) => l.id !== listId) })),
 
-        toggleReminder: (id) =>
+        toggleReminder: (id, info) =>
           set((s) => {
             const next = { ...s.reminders };
             if (next[id]) delete next[id];
             else next[id] = true;
-            return { reminders: next };
+            const alertDates = { ...s.alertDates };
+            if (next[id] && info)
+              alertDates[id] = { title: info.title, date: info.date, kind: info.kind };
+            else delete alertDates[id];
+            return { reminders: next, alertDates };
           }),
 
         toggleLike: (id) =>
@@ -419,8 +519,7 @@ export const useStore = create<State & Actions>()(
             return { likes: next };
           }),
 
-        updateProfile: (patch) =>
-          set((s) => ({ profile: { ...s.profile, ...patch } })),
+        updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
 
         setOnboarded: (value) => set({ onboarded: value }),
         markNotificationsSeen: () => set({ notifSeenAt: Date.now() }),
@@ -437,6 +536,7 @@ export const useStore = create<State & Actions>()(
                 watched: true,
                 watchlist: false,
                 watchedAt: it.watchedAt,
+                watchDates: it.watchDates?.length ? it.watchDates : [it.watchedAt],
                 rating: it.rating ?? cur?.rating ?? null,
               };
               added += 1;
@@ -446,12 +546,29 @@ export const useStore = create<State & Actions>()(
           return added;
         },
 
-        resetAll: () => set({ ...initialState, ownerId: get().ownerId }),
+        resetAll: () =>
+          set({
+            ...initialState,
+            ...(get().ownerId ? { profile: get().profile, onboarded: true } : {}),
+            ownerId: get().ownerId,
+            baseline: get().baseline,
+          }),
       };
     },
     {
       name: "cinetrack-library-v1",
       storage: createJSONStorage(() => AsyncStorage),
+      partialize: compact,
+      merge: (saved, current) => {
+        if (!saved) return current;
+        const data = restore(saved as State);
+        return {
+          ...current,
+          ...data,
+          preferences: { ...current.preferences, ...data.preferences },
+          news: { ...current.news, ...data.news },
+        };
+      },
       version: 1,
     },
   ),

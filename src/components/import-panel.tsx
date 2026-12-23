@@ -6,12 +6,7 @@ import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { colors, radius, spacing } from "@/constants/theme";
-import {
-  ImportRow,
-  matchRows,
-  pickCsvFiles,
-  rowsFromFiles,
-} from "@/lib/import";
+import { ImportRow, matchRows, pickCsvFiles, rowsFromFiles } from "@/lib/import";
 import { useStore } from "@/lib/store";
 
 type Props = { onDone?: (added: number) => void };
@@ -33,7 +28,9 @@ export function ImportPanel({ onDone }: Props) {
       if (files.length === 0) return;
       const parsed = rowsFromFiles(files);
       if (parsed.length === 0) {
-        setError("Dosyada film bulunamadı. Letterboxd'dan indirdiğin watched.csv, ratings.csv ya da diary.csv dosyasını seç.");
+        setError(
+          "Dosyada film bulunamadı. Letterboxd'dan indirdiğin watched.csv, ratings.csv ya da diary.csv dosyasını seç.",
+        );
         return;
       }
       setFileNames(files.map((f) => f.name));
@@ -46,11 +43,9 @@ export function ImportPanel({ onDone }: Props) {
   const run = async () => {
     if (!rows) return;
     setError(null);
-    setProgress({ done: 0, total: Math.min(rows.length, 600) });
+    setProgress({ done: 0, total: rows.length });
     try {
-      const { matched, missed } = await matchRows(rows, (done, total) =>
-        setProgress({ done, total }),
-      );
+      const { matched, missed } = await matchRows(rows, (done, total) => setProgress({ done, total }));
       const added = importMovies(matched);
       setResult({ added, missed });
       setRows(null);
@@ -70,9 +65,7 @@ export function ImportPanel({ onDone }: Props) {
         </View>
         <View style={{ flex: 1 }}>
           <AppText variant="title">Letterboxd</AppText>
-          <AppText variant="caption">
-            Film günlüğünü ve puanlarını CSV dosyasından getir
-          </AppText>
+          <AppText variant="caption">Film günlüğünü ve puanlarını CSV dosyasından getir</AppText>
         </View>
       </View>
 
@@ -82,7 +75,12 @@ export function ImportPanel({ onDone }: Props) {
       </AppText>
 
       {!progress && !rows && (
-        <Button icon="document-attach-outline" label="CSV Dosyası Seç" variant="secondary" onPress={pick} />
+        <Button
+          icon="document-attach-outline"
+          label="CSV Dosyası Seç"
+          variant="secondary"
+          onPress={pick}
+        />
       )}
 
       {rows && !progress && (
@@ -93,12 +91,7 @@ export function ImportPanel({ onDone }: Props) {
               {rows.length} film bulundu {fileNames.length ? `(${fileNames.join(", ")})` : ""}
             </AppText>
           </View>
-          {rows.length > 600 && (
-            <AppText variant="caption">
-              İlk 600 film aktarılacak. Kalanı için içe aktarmayı tekrar çalıştırabilirsin.
-            </AppText>
-          )}
-          <Button icon="cloud-download-outline" label={`${Math.min(rows.length, 600)} Filmi İçe Aktar`} onPress={run} />
+          <Button icon="cloud-download-outline" label={`${rows.length} Filmi İçe Aktar`} onPress={run} />
         </>
       )}
 
@@ -120,7 +113,11 @@ export function ImportPanel({ onDone }: Props) {
           </AppText>
         </View>
       )}
-      {error && <AppText variant="bodySmall" color={colors.danger}>{error}</AppText>}
+      {error && (
+        <AppText variant="bodySmall" color={colors.danger}>
+          {error}
+        </AppText>
+      )}
     </View>
   );
 }

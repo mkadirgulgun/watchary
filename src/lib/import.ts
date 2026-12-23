@@ -10,12 +10,14 @@ export type ImportRow = {
   year: string;
   rating: number | null;
   watchedAt: number;
+  watchDates?: number[];
 };
 
 export type MatchedMovie = {
   ref: MediaRef;
   rating: number | null;
   watchedAt: number;
+  watchDates?: number[];
 };
 
 /** Kullanıcıdan bir ya da birden çok CSV dosyası seçtirir ve metnini okur. */
@@ -29,9 +31,7 @@ export async function pickCsvFiles(): Promise<PickedFile[]> {
 
   const files: PickedFile[] = [];
   for (const asset of result.assets) {
-    const text = asset.file
-      ? await asset.file.text()
-      : await (await fetch(asset.uri)).text();
+    const text = asset.file ? await asset.file.text() : await (await fetch(asset.uri)).text();
     files.push({ name: asset.name, text });
   }
   return files;
@@ -90,18 +90,23 @@ export function rowsFromFiles(files: PickedFile[]): ImportRow[] {
       const key = `${name.toLowerCase()}|${year}`;
 
       const ratingRaw = parseFloat(r["Rating"] ?? "");
-      const rating = Number.isFinite(ratingRaw) && ratingRaw > 0 ? ratingRaw : null;
+      const rating = Number.isFinite(ratingRaw) && ratingRaw > 0 && ratingRaw <= 5 ? ratingRaw : null;
       const dateStr = (r["Watched Date"] || r["Date"] || "").trim();
-      const parsed = dateStr ? new Date(dateStr).getTime() : NaN;
+      const parsed = dateStr
+        ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr + "T12:00:00" : dateStr).getTime()
+        : NaN;
       const watchedAt = Number.isFinite(parsed) ? parsed : Date.now();
 
       const prev = merged.get(key);
+      const dates = prev?.watchDates ?? [];
+      if (r["Watched Date"] && Number.isFinite(parsed)) dates.push(parsed);
       merged.set(key, {
         name,
         year,
         rating: rating ?? prev?.rating ?? null,
         // Günlükteki tarih varsa onu, yoksa daha önceki değeri koru.
-        watchedAt: r["Watched Date"] ? watchedAt : (prev?.watchedAt ?? watchedAt),
+        watchDates: dates,
+        watchedAt: dates.length ? Math.max(...dates) : (prev?.watchedAt ?? watchedAt),
       });
     }
   }
@@ -112,9 +117,8 @@ export function rowsFromFiles(files: PickedFile[]): ImportRow[] {
 export async function matchRows(
   rows: ImportRow[],
   onProgress: (done: number, total: number) => void,
-  limit = 600,
 ): Promise<{ matched: MatchedMovie[]; missed: number }> {
-  const list = rows.slice(0, limit);
+  const list = rows;
   const matched: MatchedMovie[] = [];
   let missed = 0;
   let done = 0;
@@ -132,7 +136,13 @@ export async function matchRows(
       }),
     );
     results.forEach((ref, idx) => {
-      if (ref) matched.push({ ref, rating: slice[idx].rating, watchedAt: slice[idx].watchedAt });
+      if (ref)
+        matched.push({
+          ref,
+          rating: slice[idx].rating,
+          watchedAt: slice[idx].watchedAt,
+          watchDates: slice[idx].watchDates,
+        });
       else missed += 1;
     });
     done += slice.length;

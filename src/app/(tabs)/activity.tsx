@@ -1,3 +1,4 @@
+import { useShield } from "@/lib/shield";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Href, router, useFocusEffect } from "expo-router";
@@ -84,7 +85,9 @@ export default function ActivityScreen() {
       <AppHeader />
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
       >
         <View style={styles.titleRow}>
           <AppText variant="display">Akış</AppText>
@@ -96,8 +99,16 @@ export default function ActivityScreen() {
           </Pressable>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label="Takip ettiklerim" active={scope === "following"} onPress={() => setPicked("following")} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
+          <Chip
+            label="Takip ettiklerim"
+            active={scope === "following"}
+            onPress={() => setPicked("following")}
+          />
           <Chip label="Herkes" active={scope === "all"} onPress={() => setPicked("all")} />
           <Chip label="Benimkiler" active={scope === "mine"} onPress={() => setPicked("mine")} />
         </ScrollView>
@@ -105,9 +116,17 @@ export default function ActivityScreen() {
         {live.length > 0 && (
           <View style={styles.live}>
             <AppText variant="overline">Son zamanlarda izleyenler</AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stories}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.stories}
+            >
               {live.map((a) => (
-                <Pressable key={a.id} style={styles.story} onPress={() => openMedia(a.ref.type, a.ref.id)}>
+                <Pressable
+                  key={a.id}
+                  style={styles.story}
+                  onPress={() => openMedia(a.ref.type, a.ref.id)}
+                >
                   <View style={styles.ring}>
                     <View style={styles.storyAvatar}>
                       {a.ref.posterUrl ? (
@@ -183,6 +202,7 @@ function ReviewPost({ item }: { item: FeedReview }) {
   const r = item.review;
   const me = useAuth((s) => s.session?.user.id);
   const profile = useStore((s) => s.profile);
+  const shield = useShield(r);
   const mine = r.userId === me;
   const name = mine ? profile.name : (r.authorName ?? "Kullanıcı");
   const handle = mine ? profile.handle : (r.authorHandle ?? "");
@@ -218,7 +238,7 @@ function ReviewPost({ item }: { item: FeedReview }) {
         rating={r.rating ?? undefined}
         sub={isEp ? formatEpisodeCode(r.season as number, r.episode as number) : undefined}
       />
-      {r.spoiler && !revealed ? (
+      {(r.spoiler || shield) && !revealed ? (
         <SpoilerMask text={r.text} onReveal={() => setRevealed(true)} />
       ) : (
         !!r.text && (
@@ -304,7 +324,7 @@ function MediaHeader({ ref_, rating, sub }: { ref_: MediaRef; rating?: number; s
       <View style={{ flex: 1, gap: 4 }}>
         <AppText variant="headline" numberOfLines={2}>
           {ref_.title}
-          {ref_.year ? <AppText variant="caption">  {ref_.year}</AppText> : null}
+          {ref_.year ? <AppText variant="caption"> {ref_.year}</AppText> : null}
         </AppText>
         {!!sub && (
           <AppText variant="caption" color={colors.primaryLight}>
@@ -328,7 +348,12 @@ function MediaHeader({ ref_, rating, sub }: { ref_: MediaRef; rating?: number; s
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: spacing.xxl * 2 },
+  content: {
+    padding: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.lg,
+    paddingBottom: spacing.xxl * 2,
+  },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   findBtn: {
     flexDirection: "row",

@@ -1,16 +1,11 @@
+import { isTracked, statusOf, statuses, Tracking } from "@/lib/tracking";
+import { Chip as StatusChip } from "@/components/chip";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddToListSheet } from "@/components/add-to-list-sheet";
@@ -37,10 +32,7 @@ export default function DetailScreen() {
   const type: MediaType = params.type === "tv" ? "tv" : "movie";
   const id = Number(params.id);
 
-  const { data, error, loading, reload } = useAsync(
-    () => getDetails(type, id),
-    [type, id],
-  );
+  const { data, error, loading, reload } = useAsync(() => getDetails(type, id), [type, id]);
 
   const insets = useSafeAreaInsets();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -73,6 +65,12 @@ function DetailBody({
   topInset: number;
 }) {
   const entry = useStore((s) => s.entries[item.key]);
+  const pins = useStore((s) => s.preferences.pins);
+  const configure = useStore((s) => s.configure);
+  const pinned = pins.includes(item.key);
+  const setStatus = useStore((s) => s.setStatus);
+  const watchedMap = useStore((s) => s.episodes[item.key]);
+  const tracking = entry && isTracked(entry, watchedMap);
   const { reviews } = useReviews(item.key);
   const external = useExternalRatings(item.imdbId);
   const toggleWatchlist = useStore((s) => s.toggleWatchlist);
@@ -106,11 +104,7 @@ function DetailBody({
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.backdrop}>
         {item.backdropUrl && (
-          <Image
-            source={{ uri: item.backdropUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
+          <Image source={{ uri: item.backdropUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
         )}
         <LinearGradient
           colors={["rgba(9,10,15,0.2)", "rgba(9,10,15,0.5)", colors.background]}
@@ -124,10 +118,7 @@ function DetailBody({
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
         {item.trailerUrl && (
-          <Pressable
-            style={styles.trailer}
-            onPress={() => Linking.openURL(item.trailerUrl as string)}
-          >
+          <Pressable style={styles.trailer} onPress={() => Linking.openURL(item.trailerUrl as string)}>
             <Ionicons name="play" size={14} color={colors.text} />
             <AppText variant="label">Fragman</AppText>
           </Pressable>
@@ -210,8 +201,8 @@ function DetailBody({
           ) : (
             <Button
               style={styles.flex}
-              icon={entry?.watchlist ? "bookmark" : "bookmark-outline"}
-              label={entry?.watchlist ? "Takipte" : "Takip Et"}
+              icon={tracking ? "bookmark" : "bookmark-outline"}
+              label={tracking ? "Takipte" : "Takip Et"}
               onPress={() => toggleWatchlist(item)}
             />
           )}
@@ -232,6 +223,41 @@ function DetailBody({
           <Button variant="secondary" icon="add" onPress={() => setSheet(true)} />
         </View>
 
+        {isMovie && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={pinned ? "pin" : "pin-outline"}
+            label={
+              pinned
+                ? "Profilden kaldır"
+                : pins.length >= 4
+                  ? "Profilinde 4 film sabitli"
+                  : "Profilime sabitle"
+            }
+            disabled={!pinned && pins.length >= 4}
+            onPress={() => {
+              if (!entry) setRuntime(item, item.runtime);
+              configure({ pins: pinned ? pins.filter((k) => k !== item.key) : [...pins, item.key] });
+            }}
+          />
+        )}
+        {!isMovie && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {(Object.keys(statuses) as Tracking[]).map((k) => (
+              <StatusChip
+                key={k}
+                active={statusOf(entry, watchedMap) === k}
+                label={statuses[k]}
+                onPress={() => setStatus(item, k)}
+              />
+            ))}
+          </ScrollView>
+        )}
         {canReview ? (
           <View style={styles.rateBox}>
             <View style={styles.rateTop}>
@@ -275,7 +301,11 @@ function DetailBody({
         <View style={styles.section}>
           <AppText variant="headline">Nerede İzlenir</AppText>
           {item.providers.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.providers}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.providers}
+            >
               {item.providers.map((p) => (
                 <Pressable
                   key={p.id}
@@ -288,7 +318,12 @@ function DetailBody({
                 >
                   <View style={styles.providerLogo}>
                     {p.logoUrl && (
-                      <Image source={{ uri: p.logoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+                      <Image
+                        source={{ uri: p.logoUrl }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
                     )}
                   </View>
                   <AppText variant="caption" numberOfLines={1} style={styles.providerName}>
@@ -301,9 +336,7 @@ function DetailBody({
               ))}
             </ScrollView>
           ) : (
-            <AppText variant="bodySmall">
-              Türkiye için platform bilgisi bulunamadı.
-            </AppText>
+            <AppText variant="bodySmall">Türkiye için platform bilgisi bulunamadı.</AppText>
           )}
           {item.watchLink && (
             <Pressable
@@ -321,12 +354,20 @@ function DetailBody({
         {item.cast.length > 0 && (
           <View style={styles.section}>
             <AppText variant="headline">Oyuncular</AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.castRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.castRow}
+            >
               {item.cast.map((c) => (
                 <Pressable key={c.id} style={styles.cast} onPress={() => openPerson(c.id)}>
                   <View style={styles.castPhoto}>
                     {c.photoUrl ? (
-                      <Image source={{ uri: c.photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      <Image
+                        source={{ uri: c.photoUrl }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                      />
                     ) : (
                       <Ionicons name="person" size={28} color={colors.textTertiary} />
                     )}
@@ -360,9 +401,7 @@ function DetailBody({
           </View>
           {reviews.length === 0 && (
             <AppText variant="bodySmall">
-              {canReview
-                ? "Henüz yazı yok. İlk izlenimini günlüğüne ekle."
-                : "Henüz yazı yok."}
+              {canReview ? "Henüz yazı yok. İlk izlenimini günlüğüne ekle." : "Henüz yazı yok."}
             </AppText>
           )}
           {reviews.length > 0 && !canReview && !revealReviews ? (
@@ -399,9 +438,7 @@ function DetailBody({
               />
             </View>
           ) : (
-            reviews.map((r) => (
-              <ReviewCard key={r.id} review={r} hideSpoilers={hideSpoilers} />
-            ))
+            reviews.map((r) => <ReviewCard key={r.id} review={r} hideSpoilers={hideSpoilers} />)
           )}
           <Button
             variant="secondary"
@@ -440,27 +477,49 @@ function shortVotes(votes: string | null) {
 /** IMDb, Rotten Tomatoes ve Metacritic puanları (OMDb). */
 function RatingsStrip({ ratings }: { ratings: ExternalRatings }) {
   const meta = ratings.metacritic ? Number(ratings.metacritic) : null;
-  const metaColor = meta == null ? colors.surfaceHigh : meta >= 61 ? "#54B435" : meta >= 40 ? "#FFCC33" : "#F2545B";
+  const metaColor =
+    meta == null ? colors.surfaceHigh : meta >= 61 ? "#54B435" : meta >= 40 ? "#FFCC33" : "#F2545B";
   const rt = ratings.rottenTomatoes ? parseInt(ratings.rottenTomatoes, 10) : null;
 
-  const cols: { key: string; tag: string; tagBg: string; tagFg: string; value: string; caption: string; onPress?: () => void; a11y: string }[] = [];
+  const cols: {
+    key: string;
+    tag: string;
+    tagBg: string;
+    tagFg: string;
+    value: string;
+    caption: string;
+    onPress?: () => void;
+    a11y: string;
+  }[] = [];
   if (ratings.imdb)
     cols.push({
-      key: "imdb", tag: "IMDb", tagBg: "#F5C518", tagFg: "#000",
-      value: ratings.imdb, caption: shortVotes(ratings.imdbVotes),
+      key: "imdb",
+      tag: "IMDb",
+      tagBg: "#F5C518",
+      tagFg: "#000",
+      value: ratings.imdb,
+      caption: shortVotes(ratings.imdbVotes),
       onPress: () => Linking.openURL(`https://www.imdb.com/title/${ratings.imdbId}/`),
       a11y: `IMDb puanı 10 üzerinden ${ratings.imdb}. IMDb'de aç`,
     });
   if (rt != null)
     cols.push({
-      key: "rt", tag: "RT", tagBg: rt >= 60 ? "#FA320A" : "#4E8F2E", tagFg: "#fff",
-      value: `%${rt}`, caption: "Rotten Tomatoes",
+      key: "rt",
+      tag: "RT",
+      tagBg: rt >= 60 ? "#FA320A" : "#4E8F2E",
+      tagFg: "#fff",
+      value: `%${rt}`,
+      caption: "Rotten Tomatoes",
       a11y: `Rotten Tomatoes eleştirmen beğenisi yüzde ${rt}`,
     });
   if (meta != null)
     cols.push({
-      key: "mc", tag: "Metacritic", tagBg: metaColor, tagFg: "#000",
-      value: String(meta), caption: "100 üzerinden",
+      key: "mc",
+      tag: "Metacritic",
+      tagBg: metaColor,
+      tagFg: "#000",
+      value: String(meta),
+      caption: "100 üzerinden",
       a11y: `Metacritic puanı 100 üzerinden ${meta}`,
     });
 
@@ -529,7 +588,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  backdrop: { height: 260, backgroundColor: colors.surface, justifyContent: "flex-end", alignItems: "flex-end" },
+  backdrop: {
+    height: 260,
+    backgroundColor: colors.surface,
+    justifyContent: "flex-end",
+    alignItems: "flex-end",
+  },
   trailer: {
     flexDirection: "row",
     alignItems: "center",
@@ -570,11 +634,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   stat: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: spacing.sm },
-  statTop: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, alignSelf: "stretch" },
+  statTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    alignSelf: "stretch",
+  },
   statValue: { flexShrink: 1 },
   divider: { width: 1, backgroundColor: colors.border },
   extRow: { flex: 1, flexDirection: "row" },
-  extTag: { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, marginBottom: 2, maxWidth: "100%" },
+  extTag: {
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginBottom: 2,
+    maxWidth: "100%",
+  },
   extTagText: { fontWeight: "800", letterSpacing: 0.2, fontSize: 10 },
   recs: { marginTop: spacing.xl },
   actions: { flexDirection: "row", gap: spacing.sm },

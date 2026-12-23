@@ -3,7 +3,7 @@ import { useStore } from "./store";
 import { supabase } from "./supabase";
 import { clearNotifications } from "./notifications";
 import { clearSocial } from "./social";
-import { flushCloudSync, suspendCloudSync } from "./sync";
+import { flushCloudSync, clearLocalAccount } from "./sync";
 
 export { useAuth };
 
@@ -16,7 +16,8 @@ function friendly(message: string): string {
   if (m.includes("not confirmed")) return "E-postanı onaylaman gerekiyor. Gelen kutunu kontrol et.";
   if (m.includes("rate limit")) return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
   if (m.includes("valid email") || m.includes("invalid email")) return "Geçerli bir e-posta gir.";
-  if (m.includes("network") || m.includes("fetch")) return "Bağlantı kurulamadı. İnternetini kontrol et.";
+  if (m.includes("network") || m.includes("fetch"))
+    return "Bağlantı kurulamadı. İnternetini kontrol et.";
   return message;
 }
 
@@ -36,13 +37,14 @@ export async function signUp(email: string, password: string): Promise<string | 
   return data.session ? null : "confirm";
 }
 
-export async function signOut(): Promise<void> {
-  await flushCloudSync();
-  suspendCloudSync();
-  await supabase.auth.signOut();
-  // Başka hesaba geçilirse eski verinin kalmaması için cihazdaki kopyayı temizle.
-  useStore.getState().resetAll();
-  useStore.setState({ ownerId: null });
+export async function signOut(): Promise<string | null> {
+  if (!(await flushCloudSync()))
+    return "Bekleyen kayıtlar var. Bağlantını kontrol edip tekrar dene. Verilerin bu cihazda saklanıyor.";
+  const flushed = useStore.getState();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) return friendly(error.message);
+  if (flushed === useStore.getState()) clearLocalAccount();
   clearSocial();
   clearNotifications();
+  return null;
 }

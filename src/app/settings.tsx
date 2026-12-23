@@ -1,3 +1,8 @@
+import { Privacy } from "@/components/privacy";
+import { Preferences } from "@/components/preferences";
+import { useState } from "react";
+import { AccountTools } from "@/components/account-tools";
+import { flushCloudSync } from "@/lib/sync";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, router } from "expo-router";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -29,6 +34,8 @@ function confirmAction(
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const resetAll = useStore((s) => s.resetAll);
+  const [error, setError] = useState("");
+  const connection = useAuth((s) => s.connection);
   const email = useAuth((s) => s.session?.user.email);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -56,7 +63,13 @@ export default function SettingsScreen() {
                 <AppText variant="title" numberOfLines={1}>
                   {email}
                 </AppText>
-                <AppText variant="caption">Verilerin hesabınla bulutta yedeklenir</AppText>
+                <AppText variant="caption">
+                  {connection === "saved"
+                    ? "Bulutla eşitlendi"
+                    : connection === "offline"
+                      ? "Çevrimdışı • Tekrar denenecek"
+                      : "Eşitleniyor…"}
+                </AppText>
               </View>
             </View>
 
@@ -66,7 +79,7 @@ export default function SettingsScreen() {
                 confirmAction(
                   "Çıkış yapılsın mı?",
                   "Hesabından çıkış yapılır. Verilerin bulutta kalır.",
-                  signOut,
+                  async () => setError((await signOut()) ?? ""),
                   "Çıkış yap",
                 )
               }
@@ -87,13 +100,23 @@ export default function SettingsScreen() {
             <View style={{ flex: 1 }}>
               <AppText variant="title">Giriş Yap / Kayıt Ol</AppText>
               <AppText variant="caption">
-                Şu an verilerin sadece bu cihazda. Giriş yaparsan bulutta yedeklenir, akış ve takip açılır.
+                Şu an verilerin sadece bu cihazda. Giriş yaparsan bulutta yedeklenir, akış ve takip
+                açılır.
               </AppText>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
           </Pressable>
         )}
 
+        {!!error && <AppText color={colors.danger}>{error}</AppText>}
+        {connection === "offline" && (
+          <Pressable onPress={() => void flushCloudSync()}>
+            <AppText color={colors.primary}>Şimdi tekrar dene</AppText>
+          </Pressable>
+        )}
+        <Preferences />
+        <Privacy />
+        <AccountTools />
         <AppText variant="overline" style={styles.gap}>
           Veri
         </AppText>
@@ -113,7 +136,7 @@ export default function SettingsScreen() {
           style={styles.row}
           onPress={() =>
             confirmAction(
-              "Tüm veriler silinsin mi?",
+              "Kütüphane sıfırlansın mı?",
               email
                 ? "İzleme listen, puanların, yorumların ve listelerin hesabından da silinir."
                 : "İzleme listen, puanların, yorumların ve listelerin bu cihazdan silinir.",
@@ -126,10 +149,12 @@ export default function SettingsScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <AppText variant="title" color={colors.danger}>
-              Verilerimi Sıfırla
+              Kütüphanemi Sıfırla
             </AppText>
             <AppText variant="caption">
-              {email ? "Hesabındaki tüm kayıtları siler" : "Bu cihazdaki tüm kayıtları siler"}
+              {email
+                ? "Kütüphaneyi sıfırlar. Hesabın ve sosyal bağlantıların kalır."
+                : "Bu cihazdaki tüm kayıtları siler"}
             </AppText>
           </View>
         </Pressable>
@@ -143,8 +168,8 @@ export default function SettingsScreen() {
             <AppText variant="title">{APP_NAME}</AppText>
           </View>
           <AppText variant="bodySmall">
-            Giriş yapmadan verilerin bu cihazda saklanır. Giriş yaparsan hesabınla bulutta yedeklenir ve cihazların arasında
-            senkronlanır.
+            Giriş yapmadan verilerin bu cihazda saklanır. Giriş yaparsan hesabınla bulutta yedeklenir ve
+            cihazların arasında senkronlanır.
           </AppText>
           <AppText variant="caption">
             {

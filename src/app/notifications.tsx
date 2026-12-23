@@ -1,3 +1,4 @@
+import { useNews } from "@/lib/news";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { Avatar } from "@/components/avatar";
 import { EmptyState } from "@/components/states";
 import { colors, radius, spacing } from "@/constants/theme";
 import { formatEpisodeCode, timeAgo } from "@/lib/format";
-import { openPost } from "@/lib/nav";
+import { openMedia, openPost } from "@/lib/nav";
 import { NotificationItem, refreshNotifications, useNotifications } from "@/lib/notifications";
 import { useStore } from "@/lib/store";
 
@@ -26,7 +27,9 @@ const HEADLINE: Record<NotificationItem["kind"], string> = {
 };
 
 export default function NotificationsScreen() {
+  const hide = useStore((s) => s.preferences.spoilers);
   const insets = useSafeAreaInsets();
+  const news = useNews((s) => s.items);
   const items = useNotifications((s) => s.items);
   const markSeen = useStore((s) => s.markNotificationsSeen);
   // Açılış anındaki okunmuşluk durumu: yeni olanlar vurgulu gösterilir
@@ -67,9 +70,28 @@ export default function NotificationsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
       >
-        {items.length === 0 && (
+        {news.map((n) => (
+          <Pressable
+            key={n.key}
+            style={[styles.row, n.at > seenAt && styles.rowUnread]}
+            onPress={() => {
+              const [kind, id] = n.media.split(":");
+              openMedia(kind === "movie" ? "movie" : "tv", Number(id));
+            }}
+          >
+            <Ionicons name="sparkles" size={22} color={colors.primary} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <AppText variant="title">{n.title}</AppText>
+              <AppText variant="bodySmall">{n.body}</AppText>
+              <AppText variant="caption">{timeAgo(n.at)}</AppText>
+            </View>
+          </Pressable>
+        ))}
+        {!news.length && items.length === 0 && (
           <EmptyState
             icon="notifications-outline"
             title="Henüz bildirim yok"
@@ -105,7 +127,7 @@ export default function NotificationsScreen() {
                     {ep ? ` • ${ep}` : ""}
                   </AppText>
                 )}
-                {!!n.text && (
+                {!hide && !!n.text && (
                   <AppText variant="bodySmall" numberOfLines={2}>
                     “{n.text}”
                   </AppText>

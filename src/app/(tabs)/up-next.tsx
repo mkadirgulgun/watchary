@@ -1,3 +1,4 @@
+import { isTracked } from "@/lib/tracking";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
@@ -10,12 +11,7 @@ import { Chip } from "@/components/chip";
 import { ProgressBar } from "@/components/progress-bar";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { colors, radius, spacing } from "@/constants/theme";
-import {
-  daysBetween,
-  formatEpisodeCode,
-  formatShortDate,
-  todayISO,
-} from "@/lib/format";
+import { formatDuration, daysBetween, formatEpisodeCode, formatShortDate, todayISO } from "@/lib/format";
 import { openEpisode, openMedia, openSearch } from "@/lib/nav";
 import { useStore } from "@/lib/store";
 import { sized } from "@/lib/tmdb";
@@ -43,35 +39,29 @@ export default function UpNextScreen() {
   const tracked = useMemo(
     () =>
       Object.values(entries)
-        .filter(
-          (e) =>
-            e.ref.type === "tv" &&
-            (e.watchlist || Object.keys(episodes[e.ref.key] ?? {}).length > 0),
-        )
+        .filter((e) => isTracked(e, episodes[e.ref.key]))
         .map((e) => e.ref),
     [entries, episodes],
   );
 
-  // Bölüm işaretlenince yeniden hesaplansın diye izlenen bölüm sayısını imzaya katıyoruz.
+  // Aynı sayıda farklı bölümler de kuyruğu değiştirir.
   const signature = tracked
-    .map((t) => `${t.key}:${Object.keys(episodes[t.key] ?? {}).length}`)
+    .map((t) => `${t.key}:${Object.keys(episodes[t.key] ?? {}).join(",")}`)
     .join("|");
 
-  const { data, loading, error, reload } = useAsync<UpNextItem[]>(
-    async () => {
-      const results = await Promise.all(
-        tracked.map(async (t) => {
-          try {
-            return await computeUpNext(t, episodes[t.key] ?? {});
-          } catch {
-            return null; // Tek bir dizi yüklenemezse diğerleri görünmeye devam etsin.
-          }
-        }),
-      );
-      return results.filter((r): r is UpNextItem => r !== null);
-    },
-    [signature],
-  );
+  const { data, loading, error, reload } = useAsync<UpNextItem[]>(async () => {
+    const results = await Promise.all(
+      tracked.map(async (t) => {
+        try {
+          return await computeUpNext(t, episodes[t.key] ?? {});
+        } catch {
+          return null; // Tek bir dizi yüklenemezse diğerleri görünmeye devam etsin.
+        }
+      }),
+    );
+    if (tracked.length && results.every((r) => !r)) throw new Error("Bölümler yüklenemedi.");
+    return results.filter((r): r is UpNextItem => r !== null);
+  }, [signature, todayISO()]);
 
   const items = data ?? [];
   const waiting = items.filter((i) => i.next);
@@ -105,7 +95,11 @@ export default function UpNextScreen() {
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
           <Chip label="Tümü" active={filter === "all"} onPress={() => setFilter("all")} />
           <Chip label="Bu Hafta" active={filter === "week"} onPress={() => setFilter("week")} />
           <Chip label="Yetişiyorum" active={filter === "behind"} onPress={() => setFilter("behind")} />
@@ -154,7 +148,11 @@ export default function UpNextScreen() {
               >
                 <View style={styles.smallPoster}>
                   {i.show.posterUrl && (
-                    <Image source={{ uri: sized(i.show.posterUrl, "w154") ?? i.show.posterUrl }} style={styles.fill} contentFit="cover" />
+                    <Image
+                      source={{ uri: sized(i.show.posterUrl, "w154") ?? i.show.posterUrl }}
+                      style={styles.fill}
+                      contentFit="cover"
+                    />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -178,6 +176,7 @@ export default function UpNextScreen() {
 }
 
 function UpNextCard({ item, onMark }: { item: UpNextItem; onMark: () => void }) {
+  const hide = useStore((s) => s.preferences.spoilers);
   const { show, next } = item;
   if (!next) return null;
   const pct = item.seasonTotal ? item.seasonWatched / item.seasonTotal : 0;
@@ -187,7 +186,11 @@ function UpNextCard({ item, onMark }: { item: UpNextItem; onMark: () => void }) 
       <View style={styles.cardTop}>
         <Pressable style={styles.poster} onPress={() => openMedia("tv", show.id)}>
           {show.posterUrl && (
-            <Image source={{ uri: sized(show.posterUrl, "w154") ?? show.posterUrl }} style={styles.fill} contentFit="cover" />
+            <Image
+              source={{ uri: sized(show.posterUrl, "w154") ?? show.posterUrl }}
+              style={styles.fill}
+              contentFit="cover"
+            />
           )}
         </Pressable>
         <View style={styles.cardInfo}>
@@ -197,17 +200,14 @@ function UpNextCard({ item, onMark }: { item: UpNextItem; onMark: () => void }) 
             </AppText>
             <AppText variant="caption">{relativeAir(next.airDate)}</AppText>
           </View>
-          <Pressable
-            style={styles.epRow}
-            onPress={() => openEpisode(show.id, next.season, next.number)}
-          >
+          <Pressable style={styles.epRow} onPress={() => openEpisode(show.id, next.season, next.number)}>
             <View style={styles.codePill}>
               <AppText variant="caption" color={colors.primaryLight}>
                 {formatEpisodeCode(next.season, next.number)}
               </AppText>
             </View>
             <AppText variant="label" numberOfLines={1} style={{ flex: 1 }}>
-              {next.name}
+              {hide ? "Sıradaki bölüm" : next.name}
             </AppText>
             <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} />
           </Pressable>
@@ -219,7 +219,7 @@ function UpNextCard({ item, onMark }: { item: UpNextItem; onMark: () => void }) 
             </AppText>
           </View>
           <View style={styles.progressTop}>
-            <AppText variant="caption">Sezon ilerlemesi</AppText>
+            <AppText variant="caption">~{formatDuration(item.remainingMinutes)} kaldı</AppText>
             <AppText variant="caption" color={colors.primary}>
               {item.seasonWatched}/{item.seasonTotal} bölüm ({Math.round(pct * 100)}%)
             </AppText>
@@ -242,7 +242,12 @@ function UpNextCard({ item, onMark }: { item: UpNextItem; onMark: () => void }) 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: spacing.xxl * 2 },
+  content: {
+    padding: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.lg,
+    paddingBottom: spacing.xxl * 2,
+  },
   titleRow: { flexDirection: "row", alignItems: "center" },
   titleLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   countPill: {

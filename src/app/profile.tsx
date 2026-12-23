@@ -26,8 +26,10 @@ const GENRE_SHADES = ["#FFC174", "#F59E0B", "#D4A017", "#A8957A", "#6B5A45"];
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const pins = useStore((s) => s.preferences.pins);
   const profile = useStore((s) => s.profile);
   const entries = useStore((s) => s.entries);
+  const durations = useStore((s) => s.durations);
   const episodes = useStore((s) => s.episodes);
   const episodeNotes = useStore((s) => s.episodeNotes);
   const reviews = useStore((s) => s.reviews);
@@ -50,8 +52,9 @@ export default function ProfileScreen() {
         entries,
         episodes,
         reviews.filter((r) => r.rewatch && r.ref.type === "movie").length,
+        durations,
       ),
-    [entries, episodes, reviews],
+    [entries, episodes, reviews, durations],
   );
 
   const favorites = useMemo(
@@ -190,14 +193,12 @@ export default function ProfileScreen() {
           <View style={styles.followRow}>
             <Pressable onPress={() => openPeople("followers")} hitSlop={6}>
               <AppText variant="label">
-                {counts.data?.followers ?? 0}{" "}
-                <AppText variant="caption">takipçi</AppText>
+                {counts.data?.followers ?? 0} <AppText variant="caption">takipçi</AppText>
               </AppText>
             </Pressable>
             <Pressable onPress={() => openPeople("following")} hitSlop={6}>
               <AppText variant="label">
-                {counts.data?.following ?? 0}{" "}
-                <AppText variant="caption">takip</AppText>
+                {counts.data?.following ?? 0} <AppText variant="caption">takip</AppText>
               </AppText>
             </Pressable>
           </View>
@@ -214,6 +215,18 @@ export default function ProfileScreen() {
           <Stat value={reviews.length} label="İnceleme" />
         </View>
 
+        <Button
+          label="Watchary Wrapped • Özetim"
+          icon="stats-chart"
+          onPress={() => router.push("/wrapped" as Href)}
+        />
+        {!!pins.length && (
+          <Rail
+            title="Sabitlediğin filmler"
+            icon="pin"
+            items={pins.flatMap((k) => (entries[k] ? [entries[k].ref] : []))}
+          />
+        )}
         {/* Toplam süre */}
         <View style={styles.timeCard}>
           <View style={styles.timeTop}>
@@ -433,13 +446,7 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 
-function SectionTitle({
-  icon,
-  title,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-}) {
+function SectionTitle({ icon, title }: { icon: keyof typeof Ionicons.glyphMap; title: string }) {
   return (
     <View style={styles.sectionTitle}>
       <Ionicons name={icon} size={18} color={colors.primary} />

@@ -81,8 +81,8 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
       },
       onPanResponderRelease: (_, g) => {
         if (g.dy > 110 || g.vy > 0.9) {
-          Animated.timing(y, { toValue: height, duration: 180, useNativeDriver: useNative }).start(
-            () => useUi.getState().closeEpisode(),
+          Animated.timing(y, { toValue: height, duration: 180, useNativeDriver: useNative }).start(() =>
+            useUi.getState().closeEpisode(),
           );
         } else {
           Animated.spring(y, { toValue: 0, useNativeDriver: useNative }).start();
@@ -105,6 +105,7 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
   const ek = episodeKey(season, episodeNo);
   const spoilerOk = spoilerFor === `${showId}:${ek}`;
   const watched = useStore((s) => !!s.episodes[showKey]?.[ek]);
+  const hidden = useStore((s) => s.preferences.spoilers) && !watched && !spoilerOk;
   const note = useStore((s) => s.episodeNotes[showKey]?.[ek]);
   const toggleEpisode = useStore((s) => s.toggleEpisode);
   const setNote = useStore((s) => s.setEpisodeNote);
@@ -115,8 +116,7 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
   const idx = eps.findIndex((e) => e.number === episodeNo);
   const prev = idx > 0 ? eps[idx - 1] : null;
   const next = idx >= 0 && idx < eps.length - 1 ? eps[idx + 1] : null;
-  const go = (n: number) =>
-    useUi.getState().showEpisode({ showId, season, episode: n });
+  const go = (n: number) => useUi.getState().showEpisode({ showId, season, episode: n });
 
   // Sola kaydırınca sonraki, sağa kaydırınca önceki bölüm.
   const prevNo = prev?.number ?? null;
@@ -143,9 +143,7 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
 
   const toggleFeeling = (id: string) => {
     const cur = note?.feelings ?? [];
-    const list = cur.includes(id)
-      ? cur.filter((f) => f !== id)
-      : [...cur, id].slice(-MAX_FEELINGS);
+    const list = cur.includes(id) ? cur.filter((f) => f !== id) : [...cur, id].slice(-MAX_FEELINGS);
     setNote(showKey, season, episodeNo, { feelings: list });
   };
 
@@ -171,258 +169,258 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
 
           {data && (
             <View style={styles.flex} {...swipe.panHandlers}>
-            <ScrollView
-              key={`${season}x${episodeNo}`}
-              contentContainerStyle={styles.content}
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.hero}>
-                {data.stillUrl && (
-                  <Image
-                    source={{ uri: data.stillUrl }}
+              <ScrollView
+                key={`${season}x${episodeNo}`}
+                contentContainerStyle={styles.content}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.hero}>
+                  {!hidden && data.stillUrl && (
+                    <Image
+                      source={{ uri: data.stillUrl }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  )}
+                  <LinearGradient
+                    colors={["rgba(18,19,26,0.1)", "rgba(18,19,26,0.55)", colors.surface]}
                     style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    cachePolicy="memory-disk"
                   />
-                )}
-                <LinearGradient
-                  colors={["rgba(18,19,26,0.1)", "rgba(18,19,26,0.55)", colors.surface]}
-                  style={StyleSheet.absoluteFill}
-                />
-              </View>
-
-              <View style={styles.body}>
-                <View style={{ gap: 4 }}>
-                  <Pressable onPress={() => leave(() => openMedia("tv", showId))}>
-                    <AppText variant="label" color={colors.primary}>
-                      {showData?.title ?? "Dizi"} ›
-                    </AppText>
-                  </Pressable>
-                  <AppText variant="display">{data.name}</AppText>
-                  <AppText variant="caption">
-                    {formatEpisodeCode(season, episodeNo)}
-                    {data.airDate ? ` • ${formatLongDate(data.airDate)}` : ""}
-                    {data.runtime ? ` • ${data.runtime} dk` : ""}
-                    {data.voteAverage > 0 ? ` • TMDB ${data.voteAverage.toFixed(1)}` : ""}
-                  </AppText>
                 </View>
 
-                {aired ? (
-                  <Button
-                    icon={watched ? "checkmark-circle" : "checkmark-circle-outline"}
-                    label={watched ? "İzlendi" : "İzledim"}
-                    onPress={() =>
-                      showData &&
-                      toggleEpisode(showData, season, episodeNo, data.runtime ?? showData.runtime)
-                    }
-                  />
-                ) : (
-                  <View style={styles.notAired}>
-                    <Ionicons name="time-outline" size={18} color={colors.primary} />
-                    <AppText variant="label" style={{ flex: 1 }}>
-                      {data.airDate
-                        ? `${formatLongDate(data.airDate)} tarihinde yayınlanacak`
-                        : "Yayın tarihi henüz belli değil"}
+                <View style={styles.body}>
+                  <View style={{ gap: 4 }}>
+                    <Pressable onPress={() => leave(() => openMedia("tv", showId))}>
+                      <AppText variant="label" color={colors.primary}>
+                        {showData?.title ?? "Dizi"} ›
+                      </AppText>
+                    </Pressable>
+                    <AppText variant="display">{hidden ? "Bölüm " + episodeNo : data.name}</AppText>
+                    <AppText variant="caption">
+                      {formatEpisodeCode(season, episodeNo)}
+                      {data.airDate ? ` • ${formatLongDate(data.airDate)}` : ""}
+                      {data.runtime ? ` • ${data.runtime} dk` : ""}
+                      {data.voteAverage > 0 ? ` • TMDB ${data.voteAverage.toFixed(1)}` : ""}
                     </AppText>
                   </View>
-                )}
 
-                {!!data.overview && (
-                  <View style={styles.section}>
-                    <AppText variant="headline">Özet</AppText>
-                    <AppText variant="body" color={colors.textSecondary}>
-                      {data.overview}
-                    </AppText>
-                  </View>
-                )}
-
-                {aired && !watched && (
-                  <>
-                    <View style={styles.locked}>
-                      <View style={styles.lockIcon}>
-                        <Ionicons name="lock-closed" size={20} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <AppText variant="title">Puan vermek için önce izle</AppText>
-                        <AppText variant="bodySmall">
-                          Puan vermek, tepki seçmek ve yorum yazmak için bölümü “İzledim” olarak
-                          işaretle.
-                        </AppText>
-                      </View>
+                  {aired ? (
+                    <Button
+                      icon={watched ? "checkmark-circle" : "checkmark-circle-outline"}
+                      label={watched ? "İzlendi" : "İzledim"}
+                      onPress={() =>
+                        showData &&
+                        toggleEpisode(showData, season, episodeNo, data.runtime ?? showData.runtime)
+                      }
+                    />
+                  ) : (
+                    <View style={styles.notAired}>
+                      <Ionicons name="time-outline" size={18} color={colors.primary} />
+                      <AppText variant="label" style={{ flex: 1 }}>
+                        {data.airDate
+                          ? `${formatLongDate(data.airDate)} tarihinde yayınlanacak`
+                          : "Yayın tarihi henüz belli değil"}
+                      </AppText>
                     </View>
+                  )}
 
-                    {/* İzlemeyen kişi yorumları görebilir; önce spoiler uyarısı çıkar. */}
+                  {!hidden && !!data.overview && (
                     <View style={styles.section}>
-                      <AppText variant="headline">Yorumlar</AppText>
-                      {reviews.length === 0 ? (
-                        <AppText variant="bodySmall">Bu bölüm için henüz yorum yok.</AppText>
-                      ) : spoilerOk ? (
-                        reviews.map((r) => <ReviewCard key={r.id} review={r} />)
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          icon="chatbubbles-outline"
-                          label={`Yorumları Gör (${reviews.length})`}
-                          onPress={() => setWarnOpen(true)}
-                        />
-                      )}
+                      <AppText variant="headline">Özet</AppText>
+                      <AppText variant="body" color={colors.textSecondary}>
+                        {data.overview}
+                      </AppText>
                     </View>
-                  </>
-                )}
+                  )}
 
-                {aired && watched && (
-                  <>
-                    <View style={styles.card}>
-                      <AppText variant="overline">Bölüm puanın</AppText>
-                      <View style={styles.rateRow}>
-                        <StarRating
-                          value={note?.rating ?? 0}
-                          size={30}
-                          onChange={(v) => {
-                            setNote(showKey, season, episodeNo, { rating: v || null });
-                          }}
-                        />
-                        <AppText variant="label">
-                          {note?.rating ? note.rating.toFixed(1) : "—"} / 5
-                        </AppText>
+                  {aired && !watched && (
+                    <>
+                      <View style={styles.locked}>
+                        <View style={styles.lockIcon}>
+                          <Ionicons name="lock-closed" size={20} color={colors.primary} />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <AppText variant="title">Puan vermek için önce izle</AppText>
+                          <AppText variant="bodySmall">
+                            Puan vermek, tepki seçmek ve yorum yazmak için bölümü “İzledim” olarak
+                            işaretle.
+                          </AppText>
+                        </View>
                       </View>
-                    </View>
 
-                    <View style={styles.section}>
-                      <AppText variant="headline">Bölüm sana nasıl hissettirdi?</AppText>
-                      <AppText variant="caption">En fazla {MAX_FEELINGS} tanesini seç</AppText>
-                      <View style={styles.feelings}>
-                        {FEELINGS.map((f) => {
-                          const on = note?.feelings.includes(f.id) ?? false;
-                          return (
-                            <Pressable
-                              key={f.id}
-                              style={[styles.feeling, on && styles.feelingOn]}
-                              onPress={() => toggleFeeling(f.id)}
-                            >
-                              <AppText variant="headline" style={styles.emoji}>
-                                {f.emoji}
-                              </AppText>
-                              <AppText
-                                variant="caption"
-                                color={on ? colors.primaryLight : colors.textSecondary}
-                              >
-                                {f.label}
-                              </AppText>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    {data.cast.length > 0 && (
+                      {/* İzlemeyen kişi yorumları görebilir; önce spoiler uyarısı çıkar. */}
                       <View style={styles.section}>
-                        <AppText variant="headline">Bu bölümde en çok kimi sevdin?</AppText>
-                        <AppText variant="caption">
-                          Fotoğrafa dokunarak seç, adına dokunarak oyuncu sayfasını aç
-                        </AppText>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.castRow}
-                        >
-                          {data.cast.map((c) => {
-                            const on = note?.favoriteActor?.id === c.id;
+                        <AppText variant="headline">Yorumlar</AppText>
+                        {reviews.length === 0 ? (
+                          <AppText variant="bodySmall">Bu bölüm için henüz yorum yok.</AppText>
+                        ) : spoilerOk ? (
+                          reviews.map((r) => <ReviewCard key={r.id} review={r} />)
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            icon="chatbubbles-outline"
+                            label={`Yorumları Gör (${reviews.length})`}
+                            onPress={() => setWarnOpen(true)}
+                          />
+                        )}
+                      </View>
+                    </>
+                  )}
+
+                  {aired && watched && (
+                    <>
+                      <View style={styles.card}>
+                        <AppText variant="overline">Bölüm puanın</AppText>
+                        <View style={styles.rateRow}>
+                          <StarRating
+                            value={note?.rating ?? 0}
+                            size={30}
+                            onChange={(v) => {
+                              setNote(showKey, season, episodeNo, { rating: v || null });
+                            }}
+                          />
+                          <AppText variant="label">
+                            {note?.rating ? note.rating.toFixed(1) : "—"} / 5
+                          </AppText>
+                        </View>
+                      </View>
+
+                      <View style={styles.section}>
+                        <AppText variant="headline">Bölüm sana nasıl hissettirdi?</AppText>
+                        <AppText variant="caption">En fazla {MAX_FEELINGS} tanesini seç</AppText>
+                        <View style={styles.feelings}>
+                          {FEELINGS.map((f) => {
+                            const on = note?.feelings.includes(f.id) ?? false;
                             return (
-                              <View key={c.id} style={styles.cast}>
-                                <Pressable
-                                  onPress={() => {
-                                    setNote(showKey, season, episodeNo, {
-                                      favoriteActor: on
-                                        ? null
-                                        : { id: c.id, name: c.name, photoUrl: c.photoUrl },
-                                    });
-                                  }}
-                                >
-                                  <View style={[styles.castPhoto, on && styles.castPhotoOn]}>
-                                    {c.photoUrl ? (
-                                      <Image
-                                        source={{ uri: c.photoUrl }}
-                                        style={StyleSheet.absoluteFill}
-                                        contentFit="cover"
-                                        cachePolicy="memory-disk"
-                                      />
-                                    ) : (
-                                      <Ionicons name="person" size={28} color={colors.textTertiary} />
-                                    )}
-                                    {on && (
-                                      <View style={styles.heart}>
-                                        <Ionicons name="heart" size={14} color={colors.onPrimary} />
-                                      </View>
-                                    )}
-                                  </View>
-                                </Pressable>
-                                <Pressable
-                                  style={styles.fullWidth}
-                                  onPress={() => leave(() => openPerson(c.id))}
-                                  hitSlop={4}
-                                >
-                                  <AppText
-                                    variant="label"
-                                    numberOfLines={1}
-                                    color={on ? colors.primary : colors.text}
-                                    style={[styles.center, styles.castName]}
-                                  >
-                                    {c.name}
-                                  </AppText>
-                                </Pressable>
+                              <Pressable
+                                key={f.id}
+                                style={[styles.feeling, on && styles.feelingOn]}
+                                onPress={() => toggleFeeling(f.id)}
+                              >
+                                <AppText variant="headline" style={styles.emoji}>
+                                  {f.emoji}
+                                </AppText>
                                 <AppText
                                   variant="caption"
-                                  numberOfLines={1}
-                                  style={[styles.center, styles.fullWidth]}
+                                  color={on ? colors.primaryLight : colors.textSecondary}
                                 >
-                                  {c.character}
+                                  {f.label}
                                 </AppText>
-                              </View>
+                              </Pressable>
                             );
                           })}
-                        </ScrollView>
+                        </View>
                       </View>
-                    )}
 
-                    <View style={styles.section}>
-                      <AppText variant="headline">Yorumlar ({reviews.length})</AppText>
-                      {reviews.length === 0 && (
-                        <AppText variant="bodySmall">Bu bölüm için henüz yorum yok.</AppText>
+                      {data.cast.length > 0 && (
+                        <View style={styles.section}>
+                          <AppText variant="headline">Bu bölümde en çok kimi sevdin?</AppText>
+                          <AppText variant="caption">
+                            Fotoğrafa dokunarak seç, adına dokunarak oyuncu sayfasını aç
+                          </AppText>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.castRow}
+                          >
+                            {data.cast.map((c) => {
+                              const on = note?.favoriteActor?.id === c.id;
+                              return (
+                                <View key={c.id} style={styles.cast}>
+                                  <Pressable
+                                    onPress={() => {
+                                      setNote(showKey, season, episodeNo, {
+                                        favoriteActor: on
+                                          ? null
+                                          : { id: c.id, name: c.name, photoUrl: c.photoUrl },
+                                      });
+                                    }}
+                                  >
+                                    <View style={[styles.castPhoto, on && styles.castPhotoOn]}>
+                                      {c.photoUrl ? (
+                                        <Image
+                                          source={{ uri: c.photoUrl }}
+                                          style={StyleSheet.absoluteFill}
+                                          contentFit="cover"
+                                          cachePolicy="memory-disk"
+                                        />
+                                      ) : (
+                                        <Ionicons name="person" size={28} color={colors.textTertiary} />
+                                      )}
+                                      {on && (
+                                        <View style={styles.heart}>
+                                          <Ionicons name="heart" size={14} color={colors.onPrimary} />
+                                        </View>
+                                      )}
+                                    </View>
+                                  </Pressable>
+                                  <Pressable
+                                    style={styles.fullWidth}
+                                    onPress={() => leave(() => openPerson(c.id))}
+                                    hitSlop={4}
+                                  >
+                                    <AppText
+                                      variant="label"
+                                      numberOfLines={1}
+                                      color={on ? colors.primary : colors.text}
+                                      style={[styles.center, styles.castName]}
+                                    >
+                                      {c.name}
+                                    </AppText>
+                                  </Pressable>
+                                  <AppText
+                                    variant="caption"
+                                    numberOfLines={1}
+                                    style={[styles.center, styles.fullWidth]}
+                                  >
+                                    {c.character}
+                                  </AppText>
+                                </View>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
                       )}
-                      {reviews.map((r) => (
-                        <ReviewCard key={r.id} review={r} />
-                      ))}
-                      <Button
-                        variant="secondary"
-                        icon="create-outline"
-                        label="Bölüm Hakkında Yaz"
-                        onPress={() => leave(() => openReview("tv", showId, season, episodeNo))}
-                      />
-                    </View>
-                  </>
-                )}
 
-                <View style={styles.pager}>
-                  <Button
-                    style={styles.flex}
-                    variant="secondary"
-                    icon="chevron-back"
-                    label="Önceki"
-                    disabled={!prev}
-                    onPress={() => prev && go(prev.number)}
-                  />
-                  <Button
-                    style={styles.flex}
-                    variant="secondary"
-                    icon="chevron-forward"
-                    label="Sonraki"
-                    disabled={!next}
-                    onPress={() => next && go(next.number)}
-                  />
+                      <View style={styles.section}>
+                        <AppText variant="headline">Yorumlar ({reviews.length})</AppText>
+                        {reviews.length === 0 && (
+                          <AppText variant="bodySmall">Bu bölüm için henüz yorum yok.</AppText>
+                        )}
+                        {reviews.map((r) => (
+                          <ReviewCard key={r.id} review={r} />
+                        ))}
+                        <Button
+                          variant="secondary"
+                          icon="create-outline"
+                          label="Bölüm Hakkında Yaz"
+                          onPress={() => leave(() => openReview("tv", showId, season, episodeNo))}
+                        />
+                      </View>
+                    </>
+                  )}
+
+                  <View style={styles.pager}>
+                    <Button
+                      style={styles.flex}
+                      variant="secondary"
+                      icon="chevron-back"
+                      label="Önceki"
+                      disabled={!prev}
+                      onPress={() => prev && go(prev.number)}
+                    />
+                    <Button
+                      style={styles.flex}
+                      variant="secondary"
+                      icon="chevron-forward"
+                      label="Sonraki"
+                      disabled={!next}
+                      onPress={() => next && go(next.number)}
+                    />
+                  </View>
                 </View>
-              </View>
-            </ScrollView>
+              </ScrollView>
             </View>
           )}
 
@@ -438,8 +436,7 @@ function EpisodeSheet({ target }: { target: EpisodeTarget }) {
                   Dikkat, spoiler olabilir!
                 </AppText>
                 <AppText variant="bodySmall" style={styles.center}>
-                  Bu bölümü henüz izlemedin. Yorumlarda bölümün önemli olayları açık edilmiş
-                  olabilir.
+                  Bu bölümü henüz izlemedin. Yorumlarda bölümün önemli olayları açık edilmiş olabilir.
                 </AppText>
                 <Button
                   style={styles.fullWidth}

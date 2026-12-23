@@ -1,3 +1,4 @@
+import { useStore } from "@/lib/store";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -17,10 +18,12 @@ import { Button } from "@/components/button";
 import { Logo } from "@/components/logo";
 import { APP_NAME } from "@/constants/app";
 import { colors, fonts, radius, spacing, noOutline } from "@/constants/theme";
+import { resetWithEmail } from "@/lib/recovery";
 import { signIn, signUp } from "@/lib/auth";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 export default function AuthScreen() {
+  const locked = useStore((s) => !!s.ownerId);
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -29,6 +32,45 @@ export default function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
   const [confirmSent, setConfirmSent] = useState(false);
 
+  const [recover, setRecover] = useState(false);
+  const [code, setCode] = useState("");
+  const [resetDone, setResetDone] = useState(false);
+  const requestCode = async () => {
+    setResetDone(false);
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+    setBusy(false);
+    if (error) setError(error.message);
+    else {
+      setPassword("");
+      setCode("");
+      setRecover(true);
+      setError(null);
+    }
+  };
+  const closeRecovery = () => {
+    setCode("");
+    setPassword("");
+    setRecover(false);
+    setError(null);
+  };
+  const verify = async () => {
+    if (busy || !code.trim() || password.length < 6) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const issue = await resetWithEmail(email, code, password);
+      if (issue) setError(issue);
+      else {
+        closeRecovery();
+        setResetDone(true);
+      }
+    } catch {
+      setError("İşlem tamamlanamadı. Bağlantını kontrol edip tekrar dene.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const isRegister = mode === "register";
   const canSubmit = email.includes("@") && password.length >= 6 && !busy;
 
@@ -44,6 +86,8 @@ export default function AuthScreen() {
   };
 
   const switchMode = () => {
+    if (recover) closeRecovery();
+    setResetDone(false);
     setMode(isRegister ? "login" : "register");
     setError(null);
     setConfirmSent(false);
@@ -62,7 +106,12 @@ export default function AuthScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {router.canGoBack() && (
-          <Pressable style={styles.close} onPress={() => router.back()} hitSlop={10} accessibilityLabel="Kapat">
+          <Pressable
+            style={styles.close}
+            onPress={() => router.back()}
+            hitSlop={10}
+            accessibilityLabel="Kapat"
+          >
             <Ionicons name="close" size={22} color={colors.text} />
           </Pressable>
         )}
@@ -74,6 +123,11 @@ export default function AuthScreen() {
           </AppText>
         </View>
 
+        {locked && (
+          <AppText variant="bodySmall">
+            Oturumun sona erdi. Cihazdaki kayıtlarını açmak için aynı hesapla yeniden giriş yap.
+          </AppText>
+        )}
         {!supabaseConfigured && (
           <View style={styles.notice}>
             <AppText variant="bodySmall" color={colors.danger}>
@@ -85,12 +139,15 @@ export default function AuthScreen() {
         )}
 
         <View style={styles.form}>
-          <AppText variant="headline">{isRegister ? "Hesap oluştur" : "Giriş yap"}</AppText>
+          <AppText variant="headline">
+            {recover ? "Şifreni yenile" : isRegister ? "Hesap oluştur" : "Giriş yap"}
+          </AppText>
 
           <View style={styles.field}>
             <AppText variant="overline">E-posta</AppText>
             <TextInput
               value={email}
+              editable={!busy && !recover}
               onChangeText={setEmail}
               placeholder="ornek@mail.com"
               placeholderTextColor={colors.textTertiary}
@@ -102,21 +159,69 @@ export default function AuthScreen() {
             />
           </View>
 
-          <View style={styles.field}>
-            <AppText variant="overline">Şifre</AppText>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="En az 6 karakter"
-              placeholderTextColor={colors.textTertiary}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType={isRegister ? "newPassword" : "password"}
-              onSubmitEditing={submit}
-              style={styles.input}
+          {recover ? (
+            <>
+              <AppText variant="bodySmall">
+                E-postadaki “Reset password” bağlantısını açmadan kopyalayıp aşağıya yapıştır.
+                E-postada kod varsa onu da kullanabilirsin. Bağlantıyı veya kodu kimseyle paylaşma.
+              </AppText>
+              <TextInput
+                style={styles.input}
+                value={code}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                placeholder="Kurtarma bağlantısı veya kod"
+                placeholderTextColor={colors.textTertiary}
+                onChangeText={setCode}
+              />
+              <TextInput
+                style={styles.input}
+                value={password}
+                secureTextEntry
+                textContentType="newPassword"
+                placeholder="Yeni şifre (en az 6 karakter)"
+                placeholderTextColor={colors.textTertiary}
+                onChangeText={setPassword}
+              />
+              <Button
+                label="Şifremi yenile"
+                disabled={!code.trim() || !canSubmit}
+                onPress={verify}
+              />
+              <Button variant="ghost" label="Girişe dön" disabled={busy} onPress={closeRecovery} />
+            </>
+          ) : (
+            <View style={styles.field}>
+              <AppText variant="overline">Şifre</AppText>
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="En az 6 karakter"
+                placeholderTextColor={colors.textTertiary}
+                secureTextEntry
+                autoCapitalize="none"
+                textContentType={isRegister ? "newPassword" : "password"}
+                onSubmitEditing={submit}
+                style={styles.input}
+              />
+            </View>
+          )}
+          {!isRegister && (
+            <Button
+              size="sm"
+              variant="ghost"
+              label={recover ? "E-postayı tekrar gönder" : "Şifremi unuttum"}
+              disabled={!supabaseConfigured || busy || !email.includes("@")}
+              onPress={requestCode}
             />
-          </View>
+          )}
 
+          {resetDone && !error && (
+            <AppText variant="bodySmall">
+              Şifren yenilendi. Yeni şifrenle giriş yapabilirsin.
+            </AppText>
+          )}
           {!!error && (
             <AppText variant="bodySmall" color={colors.danger}>
               {error}
@@ -131,13 +236,15 @@ export default function AuthScreen() {
             </View>
           )}
 
-          <Button
-            label={busy ? "Bekle..." : isRegister ? "Kayıt ol" : "Giriş yap"}
-            onPress={submit}
-            disabled={!canSubmit}
-          />
+          {!recover && (
+            <Button
+              label={busy ? "Bekle..." : isRegister ? "Kayıt ol" : "Giriş yap"}
+              onPress={submit}
+              disabled={!canSubmit}
+            />
+          )}
 
-          <Pressable onPress={switchMode} hitSlop={8} style={styles.switch}>
+          <Pressable disabled={busy} onPress={switchMode} hitSlop={8} style={styles.switch}>
             <AppText variant="bodySmall">
               {isRegister ? "Zaten hesabın var mı? " : "Hesabın yok mu? "}
               <AppText variant="label" color={colors.primary}>
